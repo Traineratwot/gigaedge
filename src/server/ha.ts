@@ -173,7 +173,7 @@ export async function fetchMcpCatalog(baseUrl: string, token: string, aliases: A
     context = mcpText(live.result);
   }
 
-  const devices: HaDevice[] = contextDevices(context).map((device, index) => {
+  const mappedDevices: HaDevice[] = contextDevices(context).map((device, index) => {
     const names = Array.isArray(device.names) ? device.names.filter((name): name is string => typeof name === "string") : [];
     const name = typeof device.names === "string" ? device.names : names[0] ?? `Устройство ${index + 1}`;
     const domain = typeof device.domain === "string" ? device.domain : "unknown";
@@ -189,14 +189,20 @@ export async function fetchMcpCatalog(baseUrl: string, token: string, aliases: A
       id: typeof state?.entity_id === "string" ? state.entity_id : `${domain}:${name}:${area}`,
       name,
       domain,
-      state: String(device.state ?? state?.state ?? "unknown"),
+      state: String(state?.state ?? device.state ?? "unknown"),
       area,
       attributes: { ...object(device.attributes), ...object(state?.attributes) },
       assistantName: alias?.name ?? name,
       aliases: alias?.aliases ?? [],
       allowed: access.devices.includes(name),
     };
-  }).sort((left, right) => `${left.area}\0${left.name}`.localeCompare(`${right.area}\0${right.name}`, "ru"));
+  });
+  const devicesById = new Map<string, HaDevice>();
+  for (const device of mappedDevices) {
+    if (!devicesById.has(device.id)) devicesById.set(device.id, device);
+  }
+  const devices = [...devicesById.values()]
+    .sort((left, right) => `${left.area}\0${left.name}`.localeCompare(`${right.area}\0${right.name}`, "ru"));
 
   const areaNames = [...new Set(devices.map((device) => device.area).filter(Boolean))].sort((left, right) => left.localeCompare(right, "ru"));
   const areas = areaNames.map((name) => {
