@@ -85,7 +85,14 @@ async function handleApi(request: Request, pathname: string): Promise<Response> 
   if (pathname === "/api/sdk/mcp" && method === "POST") {
     const saved = config.get();
     if (!authorizedBearer(request, saved.token)) return Response.json({ error: "Некорректный токен SDK" }, { status: 401 });
-    return proxyMcp(request, saved.haUrl, saved.token, saved.aliases, (level, message) => logs.add(level, "mcp", message));
+    return proxyMcp(
+      request,
+      saved.haUrl,
+      saved.token,
+      saved.aliases,
+      (level, message) => logs.add(level, "mcp", message),
+      () => assistant.currentCommand,
+    );
   }
   if (!authorized(request, webPassword)) return unauthorized();
   if (pathname === "/api/events" && method === "GET") return eventStream();

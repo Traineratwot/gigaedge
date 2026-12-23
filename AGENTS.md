@@ -6,11 +6,11 @@ gigaedge/
 │   ├── shared/types.ts        # общие контракты API
 │   ├── server/
 │   │   ├── index.ts           # HTTP API, SSE, статика и entrypoint bun compile
-│   │   ├── assistant.ts       # жизненный цикл SDK, stdout/stderr и метрики /proc
+│   │   ├── assistant.ts       # жизненный цикл SDK, текущая команда, stdout/stderr и метрики /proc
 │   │   ├── config.ts          # защищённая конфигурация, current_room и словарь синонимов
 │   │   ├── audio.ts           # ALSA discovery, asound.conf и аудиотесты
 │   │   ├── ha.ts              # HA REST/MCP client, каталог Live Context и проверка состояний
-│   │   ├── mcp-proxy.ts       # MCP-proxy SDK, синонимы и подтверждение команд фактическим состоянием
+│   │   ├── mcp-proxy.ts       # MCP-proxy SDK, локальные имена, фильтрация целей и подтверждение состояний
 │   │   ├── standalone-mcp.ts  # локальный MCP-контекст для текстовой проверки без HA
 │   │   ├── logs.ts            # ring buffer, ротация, redaction и подписчики
 │   │   ├── static.ts          # безопасная раздача внешних web-ассетов

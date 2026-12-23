@@ -40,6 +40,10 @@ export class AssistantManager {
     return this.child !== null;
   }
 
+  get currentCommand(): string {
+    return this.lastCommand ?? "";
+  }
+
   async start(): Promise<void> {
     if (this.child) return;
     const config = this.options.config.get();

@@ -1,3 +1,4 @@
+import { parse, stringify } from "yaml";
 import type { AssistantAlias, AssistantAliasKind, LogLevel } from "../shared/types";
 import { haMcpUrl } from "./config";
 import { verifyPowerStates } from "./ha";
@@ -20,20 +21,54 @@ function vocabulary(aliases: AssistantAlias[]): string {
     return `- ${labels[alias.kind]} "${alias.target}": имя для ассистента "${alias.name}"${synonyms}`;
   });
   if (lines.length === 0) return "";
-  return `\n\nЛокальный словарь GigaEdge. Понимай эти имена и синонимы как указанные объекты Home Assistant; при MCP-вызовах допустимо использовать любое из них:\n${lines.join("\n")}`;
+  return `\n\nЛокальный словарь GigaEdge. Понимай эти имена и синонимы как указанные объекты Home Assistant; при MCP-вызовах допустимо использовать любое из них:\n${lines.join("\n")}\n\nПравила выбора: выполняй действие только над одним устройством, точно соответствующим названию и комнате в запросе пользователя. Не вызывай действия для устройств других комнат, не подставляй похожие устройства и не выполняй несколько действий вместо одного запрошенного.`;
+}
+
+function hiddenContextDevice(value: unknown): boolean {
+  const device = object(value);
+  if (device.domain !== "switch") return false;
+  if (device.state === "unavailable") return true;
+  const name = normalized(typeof device.names === "string" ? device.names : "");
+  if (name.includes("slzb-06")) return true;
+  if (/^(?:air conditioner|кондиционер 2)\b/.test(name) && !name.endsWith("ac power")) return true;
+  return /(?:do not disturb|auto off|led indicator|flip indicator light|led disabled night|power outage memory|permit join)$/.test(name);
+}
+
+function renameContext(text: string, aliases: AssistantAlias[]): string {
+  const start = text.search(/^-\s+names\s*:/m);
+  if (start < 0) return text;
+  try {
+    const parsed: unknown = parse(text.slice(start));
+    if (!Array.isArray(parsed)) return text;
+    const devices = parsed.filter((value) => !hiddenContextDevice(value)).map((value) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+      const device = { ...value as Record<string, unknown> };
+      const names = Array.isArray(device.names) ? device.names : [];
+      const target = typeof device.names === "string" ? device.names : typeof names[0] === "string" ? names[0] : "";
+      const deviceAlias = aliases.find((alias) => alias.kind === "device" && alias.target === target);
+      if (deviceAlias && deviceAlias.name !== target) device.names = deviceAlias.name;
+      const area = typeof device.areas === "string" ? device.areas : "";
+      const roomAlias = aliases.find((alias) => alias.kind === "room" && alias.target === area);
+      if (roomAlias && roomAlias.name !== area) device.areas = roomAlias.name;
+      return device;
+    });
+    return `${text.slice(0, start)}${stringify(devices)}`;
+  } catch {
+    return text;
+  }
 }
 
 function appendVocabulary(text: string, aliases: AssistantAlias[]): string {
   const suffix = vocabulary(aliases);
-  if (!suffix) return text;
+  const append = (context: string): string => `${renameContext(context, aliases)}${suffix}`;
   try {
     const parsed: unknown = JSON.parse(text);
     const result = object(parsed).result;
-    if (typeof result === "string") return JSON.stringify({ ...object(parsed), result: `${result}${suffix}` });
+    if (typeof result === "string") return JSON.stringify({ ...object(parsed), result: append(result) });
   } catch {
-    return `${text}${suffix}`;
+    return append(text);
   }
-  return `${text}${suffix}`;
+  return append(text);
 }
 
 function translateName(value: string, kind: "device" | "room", aliases: AssistantAlias[]): string {
@@ -121,6 +156,32 @@ function powerAction(message: Record<string, unknown>): "on" | "off" | null {
   return null;
 }
 
+function requestedDevices(command: string, aliases: AssistantAlias[]): AssistantAlias[] {
+  const sought = normalized(command);
+  if (!sought) return [];
+  return aliases.filter((alias) => {
+    if (alias.kind !== "device") return false;
+    return [alias.target, alias.name, ...alias.aliases].some((name) => {
+      const candidate = normalized(name);
+      return candidate.length >= 3 && sought.includes(candidate);
+    });
+  });
+}
+
+function actionTargetMismatch(
+  message: Record<string, unknown>,
+  outgoing: Record<string, unknown>,
+  command: string,
+  aliases: AssistantAlias[],
+): string | null {
+  if (!powerAction(message)) return null;
+  const requested = requestedDevices(command, aliases);
+  if (requested.length === 0) return null;
+  const name = object(object(outgoing.params).arguments).name;
+  if (typeof name === "string" && requested.some((alias) => alias.target === name)) return null;
+  return `Вызов отклонён: команда «${command}» относится к ${requested.map((alias) => alias.name).join(", ")}, а модель выбрала ${typeof name === "string" ? name : "другую цель"}. Действие над посторонним устройством запрещено.`;
+}
+
 function actionFailure(result: Record<string, unknown>, message: string): Record<string, unknown> {
   return { ...result, content: [{ type: "text", text: JSON.stringify({ result: message }) }], isError: true };
 }
@@ -167,6 +228,46 @@ async function verifyActionResult(
   }
 }
 
+function localizeName(value: string, kind: "device" | "room", aliases: AssistantAlias[]): string {
+  return aliases.find((alias) => alias.kind === kind && alias.target === value)?.name ?? value;
+}
+
+function localizeActionValue(value: unknown, aliases: AssistantAlias[]): unknown {
+  if (Array.isArray(value)) return value.map((item) => localizeActionValue(item, aliases));
+  if (!value || typeof value !== "object") return value;
+  const entries = Object.entries(value as Record<string, unknown>).map(([key, child]) => {
+    if (key === "name" && typeof child === "string") {
+      const type = (value as Record<string, unknown>).type;
+      if (type === "entity") return [key, localizeName(child, "device", aliases)];
+      if (type === "area") return [key, localizeName(child, "room", aliases)];
+    }
+    return [key, localizeActionValue(child, aliases)];
+  });
+  return Object.fromEntries(entries);
+}
+
+function localizeActionResult(
+  message: Record<string, unknown>,
+  result: Record<string, unknown>,
+  aliases: AssistantAlias[],
+): Record<string, unknown> {
+  if (!powerAction(message)) return result;
+  const localized = { ...result };
+  if (localized.structuredContent) localized.structuredContent = localizeActionValue(localized.structuredContent, aliases);
+  if (Array.isArray(localized.content)) {
+    localized.content = localized.content.map((value) => {
+      const content = object(value);
+      if (content.type !== "text" || typeof content.text !== "string") return value;
+      try {
+        return { ...content, text: JSON.stringify(localizeActionValue(JSON.parse(content.text), aliases)) };
+      } catch {
+        return value;
+      }
+    });
+  }
+  return localized;
+}
+
 function transformResult(message: Record<string, unknown>, result: Record<string, unknown>, aliases: AssistantAlias[]): Record<string, unknown> {
   if (message.method === "tools/list" && Array.isArray(result.tools)) {
     return {
@@ -199,7 +300,7 @@ function transformResult(message: Record<string, unknown>, result: Record<string
       }),
     };
   }
-  return result;
+  return localizeActionResult(message, result, aliases);
 }
 
 async function transformBody(
@@ -232,12 +333,18 @@ export async function proxyMcp(
   token: string,
   aliases: AssistantAlias[],
   log: ProxyLogger = () => {},
+  getCommand: () => string = () => "",
 ): Promise<Response> {
   const message = await readBody(request);
   const outgoing = prepareRequest(message, aliases);
   if (powerAction(message)) {
     const params = object(outgoing.params);
     log("info", `Вызов ${String(params.name)}: ${JSON.stringify(object(params.arguments))}`);
+  }
+  const mismatch = actionTargetMismatch(message, outgoing, getCommand(), aliases);
+  if (mismatch) {
+    log("warn", mismatch);
+    return Response.json({ jsonrpc: "2.0", id: message.id ?? null, result: actionFailure({}, mismatch) });
   }
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
