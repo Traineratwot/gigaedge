@@ -34,3 +34,4 @@
 
 - Успешные MCP-вызовы с пустым полем `error=''` больше не отображаются как ошибка и не заполняют `lastError`.
 - Dev-запуск с PipeWire документирован с `compose.desktop.yml`; ошибка `Host is down` теперь явно подсказывает подключить desktop override.
+- Development backend пересобран для поддержки каталога HA/MCP; README явно требует `--build` после изменений server/shared, чтобы HMR-frontend не использовал старое API.
