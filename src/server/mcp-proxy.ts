@@ -119,6 +119,7 @@ function accessTargetViolation(message: Record<string, unknown>, outgoing: Recor
   const devices = new Set<string>();
   const areas = new Set<string>();
   let hasTarget = false;
+  let hasAllowedDevice = false;
   const visit = (value: unknown, key: string): void => {
     if (Array.isArray(value)) {
       for (const item of value) visit(item, key);
@@ -131,7 +132,8 @@ function accessTargetViolation(message: Record<string, unknown>, outgoing: Recor
     if (typeof value !== "string" || !value) return;
     if (key === "name" || key === "names") {
       hasTarget = true;
-      if (!access.devices.includes(value)) devices.add(value);
+      if (access.devices.includes(value)) hasAllowedDevice = true;
+      else devices.add(value);
     }
     if (key === "area" || key === "areas") {
       hasTarget = true;
@@ -139,8 +141,9 @@ function accessTargetViolation(message: Record<string, unknown>, outgoing: Recor
     }
   };
   visit(object(outgoing.params).arguments, "");
-  if (devices.size > 0 || areas.size > 0) {
-    const targets = [[...devices].map((name) => `устройство «${name}»`), [...areas].map((name) => `комната «${name}»`)].flat();
+  if (devices.size > 0 || (areas.size > 0 && !hasAllowedDevice)) {
+    const blockedAreas = hasAllowedDevice ? [] : [...areas].map((name) => `комната «${name}»`);
+    const targets = [[...devices].map((name) => `устройство «${name}»`), blockedAreas].flat();
     return `Вызов отклонён: ${targets.join(", ")} не разрешены в разделе «Дом и MCP». Действие над скрытыми объектами запрещено.`;
   }
   if (powerAction(message) && !hasTarget) {
