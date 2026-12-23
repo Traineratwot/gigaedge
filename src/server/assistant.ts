@@ -199,7 +199,7 @@ export class AssistantManager {
   private handleLine(child: Child, source: "stdout" | "stderr", rawLine: string): void {
     const line = rawLine.trimEnd();
     if (!line.trim()) return;
-    let level: LogLevel = source === "stderr" ? "info" : "info";
+    let level: LogLevel = "info";
     if (/error|failed|exception|did not answer|no answer|no Home Assistant token/i.test(line)) level = "error";
     else if (/warn/i.test(line)) level = "warn";
     this.options.logs.add(level, source, line);

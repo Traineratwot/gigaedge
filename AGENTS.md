@@ -20,6 +20,11 @@ gigaedge/
 │       ├── styles.css         # адаптивная operational-тема
 │       └── components/        # обзор, настройки, журнал и статус
 ├── public/favicon.svg      # внешний статический asset
+├── scripts/build-multiarch.ts # Buildx: native --load, OCI или registry --push
+├── Dockerfile              # SDK + models + per-arch AOT + minimal runtime
+├── compose.yaml            # запуск с /dev/snd и persistent /data
+├── docker-bake.hcl         # linux/amd64 и linux/arm64 manifest
+├── CREDITS.md              # сторонние компоненты и лицензии
 ├── index.html            # HTML entrypoint Vite
 ├── package.json          # зависимости и команды Bun
 ├── tsconfig.json         # строгий TypeScript
@@ -35,5 +40,8 @@ gigaedge/
 - `bun run build` — собрать интерфейс и standalone `dist/gigaedge-web`.
 - `bun run dev` — запустить API в режиме разработки.
 - `bun run dev:web` — запустить Vite на порту 5173 с proxy к API.
+- `bun run multiarch` — собрать и загрузить native Docker image.
+- `PLATFORMS=linux/amd64,linux/arm64 OCI=dist/gigaedge.oci bun run multiarch` — multi-arch OCI.
+- `IMAGE=<registry/image:tag> PUSH=1 bun run multiarch` — собрать и опубликовать manifest.
 
 Документация обновляется вместе с изменением структуры или команд.

@@ -27,6 +27,7 @@ export default function Settings({ config, onSaved, notify }: SettingsProps) {
   const [form, setForm] = useState<FormState>({ ...config, token: "" });
   const [audio, setAudio] = useState<AudioDevicesResponse | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ severity: "success" | "error" | "info"; text: string } | null>(null);
 
   const loadAudio = useCallback(async () => {
     try {
@@ -47,13 +48,18 @@ export default function Settings({ config, onSaved, notify }: SettingsProps) {
     setForm((current) => ({ ...current, [key]: value }));
   }
 
+  function report(severity: "success" | "error" | "info", summary: string, detail?: string): void {
+    setFeedback({ severity, text: detail ? `${summary}: ${detail}` : summary });
+    notify(severity, summary, detail);
+  }
+
   async function testHa(): Promise<void> {
     setBusy("ha");
     try {
       const result = await api.testHa(form.haUrl, form.token);
-      notify("success", "Подключение установлено", result.message);
+      report("success", "Подключение установлено", result.message);
     } catch (error) {
-      notify("error", "Home Assistant недоступен", error instanceof Error ? error.message : String(error));
+      report("error", "Home Assistant недоступен", error instanceof Error ? error.message : String(error));
     } finally {
       setBusy(null);
     }
@@ -74,10 +80,10 @@ export default function Settings({ config, onSaved, notify }: SettingsProps) {
       const saved = await api.saveConfig(update);
       onSaved(saved);
       setForm({ ...saved, token: "" });
-      notify("success", "Настройки сохранены", "Изменения применены к конфигурации ассистента");
+      report("success", "Настройки сохранены", "Изменения применены к конфигурации ассистента");
       return true;
     } catch (error) {
-      notify("error", "Не удалось сохранить", error instanceof Error ? error.message : String(error));
+      report("error", "Не удалось сохранить", error instanceof Error ? error.message : String(error));
       return false;
     } finally {
       setBusy(null);
@@ -89,9 +95,9 @@ export default function Settings({ config, onSaved, notify }: SettingsProps) {
     try {
       const device = kind === "playback" ? form.playbackDevice : form.captureDevice;
       const result = await api.testAudio(kind, device, form.playbackDevice);
-      notify("success", "Аудиотест завершён", result.message);
+      report("success", "Аудиотест завершён", result.message);
     } catch (error) {
-      notify("error", "Аудиотест не выполнен", error instanceof Error ? error.message : String(error));
+      report("error", "Аудиотест не выполнен", error instanceof Error ? error.message : String(error));
     } finally {
       setBusy(null);
     }
@@ -112,6 +118,8 @@ export default function Settings({ config, onSaved, notify }: SettingsProps) {
         <div><span className="section-label">Первичная настройка</span><h1>Подключение и звук</h1><p>Проверьте доступы, выберите устройства, сохраните конфигурацию — после этого ассистент готов к запуску.</p></div>
         <Button type="submit" label="Сохранить настройки" icon="pi pi-check" loading={busy === "save"} disabled={busy !== null} />
       </section>
+
+      {feedback && <Message severity={feedback.severity} text={feedback.text} role={feedback.severity === "error" ? "alert" : "status"} />}
 
       <section className="surface-panel form-section">
         <div className="panel-heading"><div><span className="section-label">Шаг 1</span><h2>Home Assistant</h2></div><span className={`connection-dot ${config.hasToken ? "ready" : ""}`} /></div>

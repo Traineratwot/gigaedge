@@ -124,12 +124,15 @@ export class ConfigStore {
   async applyModelConfig(modelDir: string): Promise<void> {
     const file = join(modelDir, "function_calling", "model", "config.yaml");
     const document = parseDocument(await readFile(file, "utf8"));
-    const nodes = document.toJS() as Array<{ type?: unknown }>;
+    const root = document.toJS() as Array<{ type?: unknown }> | { nodes?: Array<{ type?: unknown }> };
+    const nodes = Array.isArray(root) ? root : root.nodes;
+    if (!nodes) throw new Error("В конфигурации модели не найден массив nodes");
     const index = nodes.findIndex((node) => node.type === "ha_catalog");
     if (index < 0) {
       throw new Error("В конфигурации модели не найден узел ha_catalog");
     }
-    document.setIn([index, "params", "current_room"], this.value.currentRoom);
+    const path = Array.isArray(root) ? [index] : ["nodes", index];
+    document.setIn([...path, "params", "current_room"], this.value.currentRoom);
     await writeFile(file, document.toString(), "utf8");
   }
 

@@ -21,6 +21,22 @@ export class LogStore {
 
   async init(): Promise<void> {
     await mkdir(this.logsDir, { recursive: true, mode: 0o700 });
+    try {
+      const lines = (await readFile(this.file, "utf8")).split("\n").filter(Boolean).slice(-maxEntries);
+      for (const line of lines) {
+        const match = line.match(/^(\S+) \[(info|warn|error)] \[([^\]]+)] (.*)$/);
+        if (!match) continue;
+        this.entries.push({
+          id: ++this.sequence,
+          timestamp: match[1] ?? new Date(0).toISOString(),
+          level: (match[2] ?? "info") as LogLevel,
+          source: match[3] ?? "unknown",
+          message: match[4] ?? "",
+        });
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
   }
 
   addSecret(secret: string): void {

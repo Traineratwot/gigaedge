@@ -7,7 +7,7 @@ export function parseAlsaDevices(output: string): AudioDevice[] {
   const devices: AudioDevice[] = [];
   for (const line of output.split("\n")) {
     const match = line.match(
-      /^card\s+(\d+):\s+\S+\s+\[(.*?)\],\s+device\s+(\d+):\s+\S+\s+\[(.*?)\](?:\s+\[(.*?)\])?/,
+      /^card\s+(\d+):\s+\S+\s+\[(.*?)\],\s+device\s+(\d+):\s+(.*?)\s+\[(.*?)\](?:\s+\[(.*?)\])?/,
     );
     if (!match) continue;
     const card = Number(match[1]);
@@ -17,8 +17,8 @@ export function parseAlsaDevices(output: string): AudioDevice[] {
       card,
       device,
       cardName: match[2]?.trim() ?? `Card ${card}`,
-      deviceName: match[4]?.trim() ?? `Device ${device}`,
-      description: match[5]?.trim() ?? "",
+      deviceName: match[5]?.trim() ?? match[4]?.trim() ?? `Device ${device}`,
+      description: match[6]?.trim() ?? "",
     });
   }
   return devices;

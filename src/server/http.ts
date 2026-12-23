@@ -47,7 +47,7 @@ export function authorized(request: Request, password: string): boolean {
   const header = request.headers.get("authorization") ?? "";
   if (!header.startsWith("Basic ")) return false;
   try {
-    const decoded = atob(header.slice(6));
+    const decoded = Buffer.from(header.slice(6), "base64").toString("utf8");
     const separator = decoded.indexOf(":");
     return separator >= 0 && safeEqual(decoded.slice(0, separator), "admin") && safeEqual(decoded.slice(separator + 1), password);
   } catch {

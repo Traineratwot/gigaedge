@@ -68,10 +68,14 @@ h2 { font-size: 20px; line-height: 1.25; letter-spacing: -0.4px; margin-bottom: 
 .p-password-input { width: 100%; }
 .full-width { width: 100%; }
 .p-message { width: 100%; border-radius: 9px; }
-.p-toast { max-width: min(420px, calc(100vw - 24px)); }
-.p-toast-message { background: var(--surface-raised); border-color: var(--line); color: var(--text); }
-.p-toast-message-content { color: var(--text); }
-.p-toast-detail { color: var(--muted); }
+.app-notice { position: fixed; right: 20px; bottom: 20px; z-index: 50; width: min(420px, calc(100vw - 24px)); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-raised); color: var(--text); box-shadow: 0 16px 48px #050b0c66; animation: notice-enter 180ms ease-out; }
+.app-notice > i { color: var(--accent); font-size: 20px; margin-top: 2px; }
+.app-notice.error > i { color: var(--danger); }
+.app-notice strong { font-size: 14px; }
+.app-notice p { color: var(--muted); font-size: 13px; margin: 5px 0 0; overflow-wrap: anywhere; }
+.app-notice button { width: 32px; height: 32px; display: grid; place-content: center; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
+.app-notice button:hover { background: #ffffff0a; color: var(--text); }
+@keyframes notice-enter { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
 
 .metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
 .metric { padding: 22px 24px; display: grid; gap: 5px; border-right: 1px solid var(--line); }

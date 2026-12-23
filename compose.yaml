@@ -1,0 +1,20 @@
+services:
+  gigaedge:
+    image: ${IMAGE:-gigaedge:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    volumes:
+      - gigaedge-data:/data
+    devices:
+      - /dev/snd:/dev/snd
+    group_add:
+      - audio
+    environment:
+      GIGAEDGE_WEB_PASSWORD: ${GIGAEDGE_WEB_PASSWORD:-}
+    restart: unless-stopped
+
+volumes:
+  gigaedge-data:
