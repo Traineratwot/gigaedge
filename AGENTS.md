@@ -22,7 +22,7 @@ gigaedge/
 ├── public/favicon.svg      # внешний статический asset
 ├── scripts/build-multiarch.ts # Buildx: native --load, OCI или registry --push
 ├── Dockerfile              # SDK + models + per-arch AOT + minimal runtime
-├── compose.yaml            # запуск с /dev/snd и persistent /data
+├── compose.yml             # запуск с /dev/snd и persistent /data
 ├── docker-bake.hcl         # linux/amd64 и linux/arm64 manifest
 ├── CREDITS.md              # сторонние компоненты и лицензии
 ├── index.html            # HTML entrypoint Vite

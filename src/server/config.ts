@@ -42,8 +42,8 @@ export function haMcpUrl(baseUrl: string): string {
 
 export function validateAudioDevice(value: string, fieldName: string): string {
   const device = value.trim();
-  if (device && !/^hw:\d+,\d+$/.test(device)) {
-    throw new Error(`${fieldName} должно иметь вид hw:N,M`);
+  if (device && !/^(?:hw:\d+,\d+|pipewire)$/.test(device)) {
+    throw new Error(`${fieldName} должно иметь вид hw:N,M или pipewire`);
   }
   return device;
 }

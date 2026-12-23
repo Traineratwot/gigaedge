@@ -10,6 +10,7 @@ type Child = Bun.Subprocess<"pipe", "pipe", "pipe">;
 interface AssistantOptions {
   demoPath: string;
   modelDir: string;
+  standaloneMcpUrl: string;
   config: ConfigStore;
   audio: AudioService;
   logs: LogStore;
@@ -28,6 +29,7 @@ export class AssistantManager {
   private haConnected = false;
   private modelLoaded = false;
   private readonly intentional = new WeakSet<Child>();
+  private readonly standalone = new WeakSet<Child>();
   private lastCpuSample: { at: number; jiffies: number } | null = null;
   private cpuPercent = 0;
 
@@ -89,17 +91,20 @@ export class AssistantManager {
     const text = command.trim();
     if (!text || text.length > 500) throw new Error("Команда должна содержать от 1 до 500 символов");
     const config = this.options.config.get();
-    if (!config.haUrl || !config.token) throw new Error("Сначала настройте Home Assistant");
+    const standalone = !config.token;
     if (!existsSync(this.options.demoPath)) throw new Error("Бинарник offline_assistant_demo не найден");
+    if (!existsSync(this.options.modelDir)) throw new Error("Каталог моделей GigaEdge не найден");
 
     this.options.logs.addSecret(config.token);
     await this.options.config.applyModelConfig(this.options.modelDir);
+    const mcpUrl = standalone ? this.options.standaloneMcpUrl : haMcpUrl(config.haUrl);
     const child = this.spawn(
-      ["--ha-url", haMcpUrl(config.haUrl), "--text", "--mute", this.options.modelDir],
-      config.token,
+      ["--ha-url", mcpUrl, "--text", "--mute", this.options.modelDir],
+      standalone ? "standalone" : config.token,
     );
     this.child = child;
     this.intentional.add(child);
+    if (standalone) this.standalone.add(child);
     this.state = "starting";
     this.startedAt = Date.now();
     this.lastCommand = text;
@@ -199,10 +204,11 @@ export class AssistantManager {
   private handleLine(child: Child, source: "stdout" | "stderr", rawLine: string): void {
     const line = rawLine.trimEnd();
     if (!line.trim()) return;
+    const standaloneReady = this.standalone.has(child) && line.includes("model loaded, Home Assistant connected");
     let level: LogLevel = "info";
     if (/error|failed|exception|did not answer|no answer|no Home Assistant token/i.test(line)) level = "error";
     else if (/warn/i.test(line)) level = "warn";
-    this.options.logs.add(level, source, line);
+    this.options.logs.add(level, source, standaloneReady ? "offline_assistant_demo: model loaded, standalone mode" : line);
 
     const request = line.match(/>> request:\s*(.*)/);
     if (request) this.lastCommand = request[1] ?? null;
@@ -212,8 +218,12 @@ export class AssistantManager {
       if (this.child === child) {
         this.state = "running";
         this.modelLoaded = true;
-        this.haConnected = true;
-        this.options.logs.add("info", "server", "Модель загружена, Home Assistant подключён");
+        this.haConnected = !this.standalone.has(child);
+        this.options.logs.add(
+          "info",
+          "server",
+          this.standalone.has(child) ? "Модель загружена в автономном режиме" : "Модель загружена, Home Assistant подключён",
+        );
       }
     }
     if (level === "error" && this.child === child) this.lastError = line;

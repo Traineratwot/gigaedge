@@ -27,11 +27,13 @@ docker run -d \
 
 Для защиты веб-интерфейса Basic-логином `admin` добавьте `-e GIGAEDGE_WEB_PASSWORD='пароль'` при запуске. Настройки и журналы сохраняются в volume `gigaedge-data`.
 
-Альтернатива с Compose:
+Альтернатива с Compose (`compose.yml`):
 
 ```bash
-docker compose up --build -d
+docker compose -f compose.yml up --build -d
 ```
+
+Переменные Compose: `WEB_PORT` задаёт внешний порт, `BUILD_JOBS` — параллелизм сборки, `IMAGE` — имя образа, `CONTAINER_NAME` — имя контейнера, `GIGAEDGE_WEB_PASSWORD` — необязательный пароль Basic auth.
 
 Если HA работает на `localhost` самого Linux-хоста, используйте host network вместо проброса порта:
 

@@ -38,6 +38,14 @@ RUN set -eux; \
     mkdir -p /out; \
     cp /src/build/offline_assistant/offline_assistant_demo /out/offline_assistant_demo
 
+FROM sdk-build AS sdk-package
+ARG TARGETARCH
+RUN case "${TARGETARCH}" in \
+      amd64) strip --strip-unneeded /out/offline_assistant_demo ;; \
+      arm64) aarch64-linux-gnu-strip --strip-unneeded /out/offline_assistant_demo ;; \
+      *) exit 1 ;; \
+    esac
+
 FROM python:3.12-slim AS models
 ARG MODELS_REVISION=d73a095e41605a0c943b3058d37b63e62c77fb5f
 ARG LLM_REVISION=90f4c04fa7611ecec7f8c9294d2055cf5070befc
@@ -51,6 +59,7 @@ RUN hf download ai-sage/GigaEdge-Models --revision "${MODELS_REVISION}" \
     && test -f /model/eou/model/eou.onnx \
     && test -f /model/function_calling/model/function_calling.gguf \
     && test -f /model/tts/model/models/decoder.onnx
+RUN rm -rf /model/.cache
 
 FROM ${BUN_IMAGE} AS bun-toolchain
 
@@ -80,11 +89,10 @@ ENV DEBIAN_FRONTEND=noninteractive \
     GIGAEDGE_PORT=8080 \
     LC_ALL=C.UTF-8
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    alsa-utils libasound2t64 libcurl4t64 libstdc++6 libgcc-s1 libgomp1 libatomic1 zlib1g \
-    ca-certificates tini curl \
+    alsa-utils libasound2t64 libstdc++6 libgcc-s1 ca-certificates tini \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /data /opt/gigaedge/licenses
-COPY --from=sdk-build /out/offline_assistant_demo /opt/gigaedge/offline_assistant_demo
+COPY --from=sdk-package /out/offline_assistant_demo /opt/gigaedge/offline_assistant_demo
 COPY --from=sdk-build /src/LICENSE /src/NOTICE /opt/gigaedge/licenses/
 COPY --from=sdk-build /src/example/offline_assistant/model/meta.json /opt/gigaedge/model/meta.json
 COPY --from=models /model /opt/gigaedge/model
@@ -97,6 +105,6 @@ VOLUME ["/data"]
 EXPOSE 8080
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD curl -fsS http://127.0.0.1:8080/api/health || exit 1
+  CMD ["/opt/gigaedge/gigaedge-web", "--healthcheck"]
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["/opt/gigaedge/gigaedge-web"]

@@ -8,6 +8,17 @@ import { authorized, booleanField, HttpError, readBody, stringField, unauthorize
 import { LogStore } from "./logs";
 import { errorMessage } from "./process";
 import { serveStatic } from "./static";
+import { handleStandaloneMcp } from "./standalone-mcp";
+
+if (process.argv.includes("--healthcheck")) {
+  const healthPort = Number(process.env.GIGAEDGE_PORT ?? 8080);
+  const response = await fetch(`http://127.0.0.1:${healthPort}/api/health`, {
+    signal: AbortSignal.timeout(4000),
+  });
+  if (!response.ok) throw new Error(`Healthcheck returned HTTP ${response.status}`);
+  console.log(await response.text());
+  process.exit(0);
+}
 
 const port = Number(process.env.GIGAEDGE_PORT ?? 8080);
 const dataDir = resolve(process.env.GIGAEDGE_DATA_DIR ?? join(process.cwd(), "data"));
@@ -27,7 +38,14 @@ await logs.init();
 logs.addSecret(config.get().token);
 const audio = new AudioService(dataDir);
 await audio.writeConfig(config.get());
-const assistant = new AssistantManager({ demoPath, modelDir, config, audio, logs });
+const assistant = new AssistantManager({
+  demoPath,
+  modelDir,
+  standaloneMcpUrl: `http://127.0.0.1:${port}/api/standalone/mcp`,
+  config,
+  audio,
+  logs,
+});
 
 function eventStream(): Response {
   const encoder = new TextEncoder();
@@ -61,6 +79,7 @@ async function handleApi(request: Request, pathname: string): Promise<Response> 
   if (pathname === "/api/health" && method === "GET") {
     return Response.json({ status: "ok", assistant: (await assistant.status()).state });
   }
+  if (pathname === "/api/standalone/mcp" && method === "POST") return handleStandaloneMcp(request);
   if (!authorized(request, webPassword)) return unauthorized();
   if (pathname === "/api/events" && method === "GET") return eventStream();
 
