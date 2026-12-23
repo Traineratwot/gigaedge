@@ -25,6 +25,7 @@ gigaedge/
 ├── scripts/build-multiarch.ts # Buildx: native --load, OCI или registry --push
 ├── Dockerfile              # SDK + models + per-arch AOT + minimal runtime
 ├── compose.yml             # запуск с /dev/snd и persistent /data
+├── compose.dev.yml         # Vite HMR с mounted web-исходниками и backend в контейнере
 ├── compose.desktop.yml     # проброс сокета PipeWire рабочего стола
 ├── docker-bake.hcl         # linux/amd64 и linux/arm64 manifest
 ├── CREDITS.md              # сторонние компоненты и лицензии
@@ -43,6 +44,7 @@ gigaedge/
 - `bun run build` — собрать интерфейс и standalone `dist/gigaedge-web`.
 - `bun run dev` — запустить API в режиме разработки.
 - `bun run dev:web` — запустить Vite на порту 5173 с proxy к API.
+- `docker compose -f compose.dev.yml up` — backend в готовом образе и Vite HMR с mounted web-исходниками.
 - `bun run multiarch` — собрать и загрузить native Docker image.
 - `PLATFORMS=linux/amd64,linux/arm64 OCI=dist/gigaedge.oci bun run multiarch` — multi-arch OCI.
 - `IMAGE=<registry/image:tag> PUSH=1 bun run multiarch` — собрать и опубликовать manifest.

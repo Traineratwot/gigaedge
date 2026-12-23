@@ -118,6 +118,16 @@ bun run dev:web
 
 Vite открывает порт 5173 и проксирует `/api` на 8080.
 
+### Локальная разработка в Docker
+
+```bash
+docker compose -f compose.dev.yml up --build
+```
+
+Откройте `http://localhost:5173`. Сервис `gigaedge` использует готовый образ с backend, SDK, моделями и `/dev/snd`; его данные лежат в volume `gigaedge-dev-data`. Сервис `web` запускает Vite с HMR и монтирует с хоста только frontend-исходники, общие типы, статические assets и конфигурацию Vite/Bun. Изменения `src/web` и `src/shared` попадают в контейнер без пересборки образа.
+
+`VITE_API_PROXY=http://gigaedge:8080` направляет API-запросы во внутреннюю сеть Compose. Порт UI меняется через `DEV_WEB_PORT`, порт API — через `API_PORT`. Frontend `node_modules` кэшируются в отдельном volume и не попадают на хост. Для остановки и удаления dev-контейнеров выполните `docker compose -f compose.dev.yml down`.
+
 ## Каталог устройств и синонимы
 
 Вкладка **Дом и MCP** запрашивает `tools/list`, `homeassistant__GetLiveContext` и `/api/states`. Для каждого доступного модели устройства отображаются исходное имя, entity ID, домен, комната, состояние, атрибуты и подходящие MCP-действия. Для инструментов доступны описание и JSON-схема аргументов; исходный Live Context можно раскрыть целиком.
