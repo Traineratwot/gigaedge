@@ -1,7 +1,7 @@
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseDocument } from "yaml";
-import type { AppConfig, AssistantAlias, AssistantAliasKind, ConfigUpdate, HaAccess, PublicAppConfig } from "../shared/types";
+import type { AppConfig, AssistantAlias, AssistantAliasKind, ConfigUpdate, HaAccess, PublicAppConfig, SatelliteSettings } from "../shared/types";
 
 const defaults: AppConfig = {
   haUrl: "http://127.0.0.1:8123",
@@ -12,7 +12,44 @@ const defaults: AppConfig = {
   autoStart: true,
   aliases: [],
   haAccess: { devices: [], areas: [] },
+  satellite: {
+    llmWorkersMin: 1,
+    llmWorkersMax: 1,
+    llmWorkerIdleTimeoutSeconds: 300,
+    llmWorkerStartupTimeoutSeconds: 90,
+    followUpTimeoutSeconds: 10,
+    speechStartTimeoutSeconds: 8,
+    utteranceTimeoutSeconds: 30,
+    commandTimeoutSeconds: 90,
+    playbackTimeoutSeconds: 60,
+  },
 };
+
+function normalizeSatelliteSettings(value: unknown): SatelliteSettings {
+  const candidate = value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+  const number = (key: keyof SatelliteSettings, min: number, max: number): number => {
+    const input = candidate[key] ?? defaults.satellite[key];
+    if (typeof input !== "number" || !Number.isInteger(input) || input < min || input > max) {
+      throw new Error(`Настройка ${key} должна быть целым числом в диапазоне ${min}–${max}`);
+    }
+    return input;
+  };
+  const result: SatelliteSettings = {
+    llmWorkersMin: number("llmWorkersMin", 1, 2),
+    llmWorkersMax: number("llmWorkersMax", 1, 2),
+    llmWorkerIdleTimeoutSeconds: number("llmWorkerIdleTimeoutSeconds", 30, 86400),
+    llmWorkerStartupTimeoutSeconds: number("llmWorkerStartupTimeoutSeconds", 10, 300),
+    followUpTimeoutSeconds: number("followUpTimeoutSeconds", 0, 60),
+    speechStartTimeoutSeconds: number("speechStartTimeoutSeconds", 2, 30),
+    utteranceTimeoutSeconds: number("utteranceTimeoutSeconds", 5, 120),
+    commandTimeoutSeconds: number("commandTimeoutSeconds", 10, 300),
+    playbackTimeoutSeconds: number("playbackTimeoutSeconds", 5, 180),
+  };
+  if (result.llmWorkersMax < result.llmWorkersMin) throw new Error("llmWorkersMax не может быть меньше llmWorkersMin");
+  return result;
+}
 
 function normalizeAliases(value: unknown): AssistantAlias[] {
   if (value === undefined) return [];
@@ -117,6 +154,7 @@ export class ConfigStore {
         autoStart: stored.autoStart ?? true,
         aliases: normalizeAliases(stored.aliases),
         haAccess: normalizeHaAccess(stored.haAccess),
+        satellite: normalizeSatelliteSettings(stored.satellite),
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
@@ -131,6 +169,7 @@ export class ConfigStore {
       ...this.value,
       aliases: this.value.aliases.map((alias) => ({ ...alias, aliases: [...alias.aliases] })),
       haAccess: { devices: [...this.value.haAccess.devices], areas: [...this.value.haAccess.areas] },
+      satellite: { ...this.value.satellite },
     };
   }
 
@@ -155,6 +194,8 @@ export class ConfigStore {
       captureDevice: this.value.captureDevice,
       autoStart: this.value.autoStart,
       configured: this.configured(),
+      satellite: { ...this.value.satellite },
+      tlsFingerprint: (process.env.GIGAEDGE_TLS_FINGERPRINT ?? "").replace(/^SHA256\s+Fingerprint=/i, "").replace(/:/g, "").toUpperCase(),
     };
   }
 
@@ -182,6 +223,9 @@ export class ConfigStore {
       next.captureDevice = validateAudioDevice(update.captureDevice, "Устройство ввода");
     }
     if (update.autoStart !== undefined) next.autoStart = Boolean(update.autoStart);
+    if (update.satellite !== undefined) {
+      next.satellite = normalizeSatelliteSettings({ ...next.satellite, ...update.satellite });
+    }
     this.value = next;
     await this.persist();
     return this.public();

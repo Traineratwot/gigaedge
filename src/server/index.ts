@@ -1,5 +1,7 @@
 import { basename, dirname, join, resolve } from "node:path";
-import type { AudioKind, ConfigUpdate } from "../shared/types";
+import { readFile } from "node:fs/promises";
+import { X509Certificate } from "node:crypto";
+import type { AudioKind, ConfigUpdate, SatelliteNodeUpdate } from "../shared/types";
 import { AssistantManager } from "./assistant";
 import { AudioService } from "./audio";
 import { ConfigStore, validateAudioDevice } from "./config";
@@ -10,6 +12,10 @@ import { errorMessage } from "./process";
 import { proxyMcp } from "./mcp-proxy";
 import { serveStatic } from "./static";
 import { handleStandaloneMcp } from "./standalone-mcp";
+import { SatelliteRegistry } from "./satellite-registry";
+import { SatelliteHub } from "./satellite-hub";
+import { SatelliteService } from "./satellite-service";
+import { downloadAudio24 } from "./media";
 
 if (process.argv.includes("--healthcheck")) {
   const healthPort = Number(process.env.GIGAEDGE_PORT ?? 8080);
@@ -29,8 +35,15 @@ const publicDir = resolve(
   process.env.GIGAEDGE_PUBLIC_DIR ?? (runningWithBun ? join(process.cwd(), "dist", "public") : join(executableDir, "public")),
 );
 const demoPath = resolve(process.env.GIGAEDGE_DEMO_BIN ?? join(executableDir, "offline_assistant_demo"));
+const adapterPath = resolve(process.env.GIGAEDGE_MEDIA_ADAPTER_BIN ?? join(executableDir, "gigaedge_media_adapter"));
 const modelDir = resolve(process.env.GIGAEDGE_MODEL_DIR ?? join(executableDir, "model"));
 const webPassword = process.env.GIGAEDGE_WEB_PASSWORD ?? "";
+const tlsCertFile = process.env.GIGAEDGE_TLS_CERT_FILE ?? "";
+const tlsKeyFile = process.env.GIGAEDGE_TLS_KEY_FILE ?? "";
+const tls = tlsCertFile && tlsKeyFile ? { cert: await readFile(tlsCertFile), key: await readFile(tlsKeyFile) } : null;
+if (tls && !process.env.GIGAEDGE_TLS_FINGERPRINT) {
+  process.env.GIGAEDGE_TLS_FINGERPRINT = new X509Certificate(tls.cert).fingerprint256;
+}
 
 const config = new ConfigStore(dataDir);
 const logs = new LogStore(dataDir);
@@ -47,6 +60,15 @@ const assistant = new AssistantManager({
   config,
   audio,
   logs,
+});
+const satellites = new SatelliteRegistry(dataDir);
+await satellites.init();
+const satelliteHub = new SatelliteHub(satellites, logs);
+const satelliteService = new SatelliteService(satellites, satelliteHub, config, logs, {
+  adapterPath,
+  modelDir,
+  dataDir,
+  rtpHost: process.env.GIGAEDGE_RTP_HOST || "host.docker.internal",
 });
 
 function eventStream(): Response {
@@ -76,6 +98,27 @@ function eventStream(): Response {
   });
 }
 
+function satelliteEventStream(): Response {
+  const encoder = new TextEncoder();
+  let unsubscribe: (() => void) | undefined;
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const publish = async () => controller.enqueue(encoder.encode(`event: state\ndata: ${JSON.stringify(await satelliteService.overview())}\n\n`));
+      void publish();
+      unsubscribe = satelliteService.subscribe(() => void publish());
+      heartbeat = setInterval(() => controller.enqueue(encoder.encode(": heartbeat\n\n")), 20_000);
+    },
+    cancel() {
+      unsubscribe?.();
+      if (heartbeat) clearInterval(heartbeat);
+    },
+  });
+  return new Response(stream, {
+    headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache", "X-Accel-Buffering": "no" },
+  });
+}
+
 async function handleApi(request: Request, pathname: string): Promise<Response> {
   const method = request.method;
   if (pathname === "/api/health" && method === "GET") {
@@ -94,6 +137,63 @@ async function handleApi(request: Request, pathname: string): Promise<Response> 
       (level, message) => logs.add(level, "mcp", message),
       () => assistant.currentCommand,
     );
+  }
+  const satelliteMcp = pathname.match(/^\/api\/satellite\/mcp\/(worker-[a-f0-9-]+)$/);
+  if (satelliteMcp && method === "POST") {
+    const workerId = satelliteMcp[1]!;
+    if (!authorizedBearer(request, satelliteService.workers.mcpToken(workerId))) {
+      return Response.json({ error: "Некорректный токен worker" }, { status: 401 });
+    }
+    const session = satelliteService.workers.session(workerId);
+    if (!session) return Response.json({ error: "Сессия worker уже завершена" }, { status: 409 });
+    const saved = config.get();
+    const context = session.sessionId ? `${session.sessionId}/${satelliteService.nodeForSession(session.sessionId)}` : "startup";
+    return proxyMcp(
+      request,
+      saved.haUrl,
+      saved.token,
+      saved.aliases,
+      saved.haAccess,
+      (level, message) => logs.add(level, "mcp", `${workerId}/${context}: ${message}`),
+      () => session.sessionId ? satelliteService.sessionCommand(session.sessionId) : "",
+    );
+  }
+  if (pathname.startsWith("/api/integration/")) {
+    const token = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
+    if (!satellites.authorizeIntegration(token)) return Response.json({ error: "Некорректный integration token" }, { status: 401 });
+    if (pathname === "/api/integration/state" && method === "GET") return Response.json(await satelliteService.overview());
+    if (pathname === "/api/integration/events" && method === "GET") return satelliteEventStream();
+    const control = pathname.match(/^\/api\/integration\/nodes\/([a-z0-9-]+)\/(microphone|sound-effects|restart|volume|mute)$/);
+    if (control && method === "POST") {
+      const body = await readBody(request, true);
+      if (control[2] === "restart") {
+        await satelliteHub.command(control[1]!, "restart");
+        return Response.json({ ok: true });
+      }
+      let update: SatelliteNodeUpdate;
+      if (control[2] === "volume") {
+        if (typeof body.volume !== "number") throw new HttpError(400, "Поле volume должно быть числом");
+        update = { volume: body.volume };
+      } else if (control[2] === "mute") {
+        const muted = booleanField(body, "muted");
+        if (muted === undefined) throw new HttpError(400, "Поле muted должно быть boolean");
+        update = { speakerMute: muted };
+      } else {
+        const enabled = booleanField(body, "enabled");
+        if (enabled === undefined) throw new HttpError(400, "Поле enabled должно быть boolean");
+        update = control[2] === "microphone" ? { microphone: enabled } : { soundEffectsEnabled: enabled };
+      }
+      const node = await satellites.update(control[1]!, update);
+      satelliteService.configuration(control[1]!);
+      return Response.json({ ok: true, node });
+    }
+    const announce = pathname.match(/^\/api\/integration\/nodes\/([a-z0-9-]+)\/announce$/);
+    if (announce && method === "POST") {
+      const body = await readBody(request);
+      const pcm = await downloadAudio24(stringField(body, "media_url", true) ?? "");
+      return Response.json(await satelliteService.announce(announce[1]!, pcm));
+    }
+    throw new HttpError(404, "Integration API endpoint не найден");
   }
   if (!authorized(request, webPassword)) return unauthorized();
   if (pathname === "/api/events" && method === "GET") return eventStream();
@@ -114,9 +214,11 @@ async function handleApi(request: Request, pathname: string): Promise<Response> 
     if (playbackDevice !== undefined) update.playbackDevice = playbackDevice;
     if (captureDevice !== undefined) update.captureDevice = captureDevice;
     if (autoStart !== undefined) update.autoStart = autoStart;
+    if (body.satellite !== undefined) update.satellite = body.satellite as NonNullable<ConfigUpdate["satellite"]>;
     const shouldRestart = assistant.isActive;
     if (shouldRestart) await assistant.stop();
     const result = await config.update(update);
+    await satelliteService.workers.reconcile();
     logs.addSecret(config.get().token);
     await audio.writeConfig(config.get());
     if (config.get().token) await config.applyModelConfig(modelDir).catch((error: unknown) => {
@@ -166,6 +268,64 @@ async function handleApi(request: Request, pathname: string): Promise<Response> 
     return Response.json({ ok: true, message });
   }
 
+  if (pathname === "/api/satellites" && method === "GET") return Response.json(await satelliteService.overview());
+  if (pathname === "/api/satellites" && method === "POST") {
+    const body = await readBody(request);
+    const result = await satellites.create({
+      nodeId: stringField(body, "nodeId", true) ?? "",
+      name: stringField(body, "name", true) ?? "",
+      roomId: stringField(body, "roomId") ?? "",
+      haAreaId: stringField(body, "haAreaId") ?? "",
+    });
+    return Response.json(result, { status: 201 });
+  }
+  if (pathname === "/api/satellites/integration-token" && method === "POST") {
+    return Response.json({ token: await satellites.createIntegrationToken() });
+  }
+  const satelliteNode = pathname.match(/^\/api\/satellites\/([a-z0-9-]+)(?:\/(token|revoke|restart))?$/);
+  if (satelliteNode) {
+    const nodeId = satelliteNode[1]!;
+    const action = satelliteNode[2];
+    if (!action && method === "PATCH") {
+      const body = await readBody(request);
+      const update: SatelliteNodeUpdate = {};
+      const name = stringField(body, "name");
+      const roomId = stringField(body, "roomId");
+      const haAreaId = stringField(body, "haAreaId");
+      if (name !== undefined) update.name = name;
+      if (roomId !== undefined) update.roomId = roomId;
+      if (haAreaId !== undefined) update.haAreaId = haAreaId;
+      for (const key of ["microphone", "speaker", "soundEffectsEnabled", "speakerMute"] as const) {
+        const value = booleanField(body, key);
+        if (value !== undefined) update[key] = value;
+      }
+      if (body.volume !== undefined) {
+        if (typeof body.volume !== "number") throw new HttpError(400, "Поле volume должно быть числом");
+        update.volume = body.volume;
+      }
+      const node = await satellites.update(nodeId, update);
+      satelliteService.configuration(nodeId);
+      return Response.json(node);
+    }
+    if (!action && method === "DELETE") {
+      satelliteService.remove(nodeId);
+      await satellites.remove(nodeId);
+      return Response.json({ ok: true });
+    }
+    if (action === "token" && method === "POST") {
+      satelliteHub.disconnect(nodeId);
+      return Response.json(await satellites.rotateToken(nodeId));
+    }
+    if (action === "revoke" && method === "POST") {
+      satelliteHub.disconnect(nodeId);
+      return Response.json(await satellites.revokeToken(nodeId));
+    }
+    if (action === "restart" && method === "POST") {
+      await satelliteHub.command(nodeId, "restart");
+      return Response.json({ ok: true });
+    }
+  }
+
   if (pathname === "/api/assistant/status" && method === "GET") return Response.json(await assistant.status());
   if (pathname === "/api/assistant/start" && method === "POST") {
     await assistant.start();
@@ -207,9 +367,16 @@ async function handleApi(request: Request, pathname: string): Promise<Response> 
 const server = Bun.serve({
   port,
   hostname: "0.0.0.0",
-  async fetch(request) {
+  ...tls ? { tls } : {},
+  websocket: satelliteHub.websocket,
+  async fetch(request, server) {
     const pathname = new URL(request.url).pathname;
     try {
+      if (pathname === "/api/satellite/ws") {
+        const response = satelliteHub.upgrade(request, server);
+        if (response) return response;
+        return undefined;
+      }
       if (pathname.startsWith("/api/")) return await handleApi(request, pathname);
       if (!authorized(request, webPassword)) return unauthorized();
       if (request.method !== "GET" && request.method !== "HEAD") throw new HttpError(405, "Метод не поддерживается");
@@ -223,12 +390,15 @@ const server = Bun.serve({
   },
 });
 
+await satelliteService.start().catch((error: unknown) => logs.add("error", "satellite", `Запуск пула workers: ${errorMessage(error)}`));
+
 if (config.get().autoStart && config.configured()) {
   void assistant.start().catch((error: unknown) => logs.add("error", "server", `Автозапуск: ${errorMessage(error)}`));
 }
 
 async function shutdown(): Promise<void> {
   await assistant.stop();
+  await satelliteService.stop();
   server.stop();
   process.exit(0);
 }

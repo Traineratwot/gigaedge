@@ -12,18 +12,26 @@ gigaedge/
 │   │   ├── ha.ts              # HA REST/MCP client, каталог Live Context и проверка состояний
 │   │   ├── mcp-proxy.ts       # MCP-proxy SDK, локальные имена, фильтрация целей и подтверждение состояний
 │   │   ├── standalone-mcp.ts  # локальный MCP-контекст для текстовой проверки без HA
+│   │   ├── satellite-*.ts     # реестр нод, WSS, RTP/Opus, сессии и маршрутизация ответов
+│   │   ├── media-worker.ts    # отдельные spotter-процессы и пул долгоживущих LLM workers
+│   │   ├── media.ts           # WAV/MP3 media URL → PCM 24 кГц через FFmpeg
 │   │   ├── logs.ts            # ring buffer, ротация, redaction и подписчики
 │   │   ├── static.ts          # безопасная раздача внешних web-ассетов
 │   │   ├── http.ts            # JSON-валидация, Basic auth и Bearer auth для MCP-proxy
 │   │   └── process.ts         # запуск коротких процессов с timeout
+│   ├── native/
+│   │   ├── media_adapter.cpp  # публичный SDK Runtime: внешний PCM, spotter, ASR/MCP и TTS framing
+│   │   └── tts_tool.cpp       # standalone TTS Runtime для диагностики и тестовых векторов
 │   └── web/
 │       ├── App.tsx            # оболочка, навигация и загрузка состояния
 │       ├── api.ts             # типизированный API-клиент
 │       ├── styles.css         # адаптивная operational-тема
 │       └── components/        # обзор, настройки, каталог HA/MCP, журнал и статус
 ├── public/favicon.svg      # внешний статический asset
+├── custom_components/gigaedge/ # нативная интеграция нод с Home Assistant
 ├── docs/
 │   ├── satellite-audio-plan.md # архитектура и этапы распределённых голосовых нод
+│   ├── satellite-protocol.md   # нормативный протокол v1 для независимых клиентов
 │   └── screenshots/       # снимки интерфейса для README
 ├── scripts/build-multiarch.ts # Buildx: native --load, OCI или registry --push
 ├── Dockerfile              # SDK + models + per-arch AOT + minimal runtime
@@ -39,6 +47,8 @@ gigaedge/
 ├── step.md               # крупные инженерные решения и грабли
 └── CHANGELOG.md          # история пользовательских изменений
 ```
+
+Клиенты находятся в независимых репозиториях `gigaedge-satellite-rpi` (Python/GStreamer/systemd) и `gigaedge-satellite-esp32` (ESP-IDF). Их исходники не копируются в основной репозиторий; совместимость определяется `docs/satellite-protocol.md`.
 
 ## Команды
 

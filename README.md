@@ -145,6 +145,39 @@ PIPEWIRE_SOCKET="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pipewire-0" \
 
 После `HassTurnOn`/`HassTurnOff` для выключателей и светильников proxy до 5 секунд проверяет фактическое состояние затронутых entity ID через HA REST API. SDK получает `action_done` только после подтверждения нужного состояния.
 
+## Распределённые голосовые ноды
+
+Вкладка **Ноды** поддерживает до четырёх Raspberry Pi или ESP32-S3 и две одновременные сессии при достаточном лимите workers. Каждая нода получает постоянный `node_id`, отдельный токен (в `/data/satellites.json` сохраняется только SHA-256), комнату и HA Area ID. Токен показывается один раз; доступны ротация и отзыв.
+
+При включённом микрофоне нода непрерывно передаёт RTP 16 кГц. Серверный spotter распознаёт «Гига Ёж», создаёт сессию и закрепляет LLM worker за нодой на время follow-up. TTS 24 кГц возвращается по RTP только вызвавшей ноде. Общей очереди ожидания worker нет: при исчерпании лимита или памяти нода сразу получает сигнал занятости.
+
+Нормативный контракт и media-framing описаны в [docs/satellite-protocol.md](docs/satellite-protocol.md). Независимые клиенты:
+
+- `gigaedge-satellite-rpi` — Python, WSS, GStreamer RTP/Opus, `webrtcdsp` AEC и systemd;
+- `gigaedge-satellite-esp32` — ESP-IDF для ESP32-S3, начальный PCM16-тракт, NVS и проверка fingerprint.
+
+### TLS и сеть
+
+Для эксплуатации используйте WSS. Поместите certificate и private key в persistent volume и задайте:
+
+```bash
+GIGAEDGE_TLS_CERT_FILE=/data/tls.crt
+GIGAEDGE_TLS_KEY_FILE=/data/tls.key
+GIGAEDGE_RTP_HOST=<IP или DNS-имя сервера для нод>
+```
+
+Fingerprint SHA-256 вычисляется из certificate и показывается в provisioning. Нода проверяет его при каждом подключении. `ws://` предназначен только для локальной разработки.
+
+Compose публикует UDP `40000–40099`; сервер выделяет RTP/RTCP-пары в этом диапазоне. При запуске без Compose откройте его в firewall и пробросьте в контейнер. `GIGAEDGE_RTP_HOST` должен быть адресом, доступным нодам.
+
+### Home Assistant
+
+Скопируйте `custom_components/gigaedge` в каталог `custom_components` HA, перезапустите HA и добавьте интеграцию **GigaEdge**. URL и отдельный integration token создаются на вкладке **Ноды**. Для каждой ноды создаются Device, Media Player, online/microphone binary sensors, session/RSSI/firmware sensors, переключатели микрофона и сигналов и кнопка Restart. Area синхронизируется через Device Registry.
+
+`media_player.play_media` и `tts.speak` принимают WAV/MP3 media URL. GigaEdge скачивает файл, преобразует его FFmpeg в mono PCM 24 кГц и передаёт через общий RTP/Opus-тракт. Во время голосовой сессии объявление получает `busy`.
+
+Пул (`llmWorkersMin/Max`, startup/idle timeout) и таймауты речи, LLM, playback и follow-up настраиваются на вкладке **Настройки**. По умолчанию запущен один worker, максимум один; продолжение диалога — 10 секунд.
+
 ## Разработка
 
 ### Локально
@@ -228,12 +261,14 @@ PUSH=1 bun run multiarch
 
 ```text
 src/
-├── server/       # HTTP API, жизненный цикл SDK, HA, MCP-proxy, ALSA и журналы
-├── shared/       # общие контракты API
+├── server/       # HTTP/WSS API, SDK workers, ноды, RTP, HA, MCP-proxy и журналы
+├── native/       # C++ media adapter и TTS Runtime на публичном API SDK
+├── shared/       # общие контракты API и протокола нод
 └── web/          # React-интерфейс и компоненты панели
+custom_components/gigaedge/ # интеграция с Home Assistant
 public/           # статические assets
 scripts/          # multi-arch сборка
-docs/screenshots/ # изображения для документации
+docs/             # архитектура, протокол v1 и изображения интерфейса
 Dockerfile        # SDK, модели, AOT и минимальный runtime
 compose.yml       # основной запуск
 compose.dev.yml   # разработка с Vite HMR

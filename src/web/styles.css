@@ -260,3 +260,39 @@ h2 { font-size: 20px; line-height: 1.25; letter-spacing: -0.4px; margin-bottom: 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+.satellite-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.satellite-card { display: grid; gap: 20px; }
+.satellite-card .panel-heading { margin-bottom: 0; }
+.satellite-state { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.satellite-state i { font-size: 8px; }
+.satellite-state.online { color: var(--accent); }
+.satellite-controls { display: flex; flex-wrap: wrap; gap: 20px; padding: 16px 0; border-block: 1px solid var(--line); }
+.satellite-controls label { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; }
+.satellite-diagnostics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; color: var(--muted); font-size: 12px; }
+.satellite-diagnostics strong { color: var(--text); font-weight: 500; }
+.session-line { padding: 12px; border-radius: 8px; background: var(--accent-dark); }
+.session-line span { color: var(--accent); font-size: 11px; }
+.session-line p { margin: 5px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+.satellite-actions { justify-content: flex-start; }
+.worker-list { display: grid; gap: 8px; }
+.worker-list > div { display: grid; grid-template-columns: 180px 1fr auto; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.worker-list code { color: var(--accent); }
+.empty-nodes { display: grid; justify-items: center; text-align: center; padding-block: 48px; }
+.empty-nodes > i { color: var(--accent); font-size: 34px; margin-bottom: 18px; }
+.empty-nodes h2 { margin-bottom: 12px; }
+.satellite-dialog { width: min(720px, calc(100vw - 32px)); }
+.satellite-dialog .form-grid { margin-block: 20px; }
+.provision-fields { display: grid; gap: 16px; margin-top: 20px; }
+.provision-fields .p-inputtext { font-family: ui-monospace, monospace; font-size: 12px; }
+.timeout-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+@media (max-width: 1024px) {
+  .satellite-grid { grid-template-columns: 1fr; }
+  .timeout-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 768px) {
+  .timeout-grid, .satellite-diagnostics { grid-template-columns: 1fr; }
+  .worker-list > div { grid-template-columns: 1fr; gap: 4px; }
+}

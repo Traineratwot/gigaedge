@@ -5,7 +5,7 @@ import { InputSwitch } from "primereact/inputswitch";
 import { InputText } from "primereact/inputtext";
 import { Message } from "primereact/message";
 import { Password } from "primereact/password";
-import type { AudioDevicesResponse, ConfigUpdate, PublicAppConfig } from "../../shared/types";
+import type { AudioDevicesResponse, ConfigUpdate, PublicAppConfig, SatelliteSettings } from "../../shared/types";
 import { api } from "../api";
 
 interface SettingsProps {
@@ -21,6 +21,7 @@ interface FormState {
   playbackDevice: string;
   captureDevice: string;
   autoStart: boolean;
+  satellite: SatelliteSettings;
 }
 
 export default function Settings({ config, onSaved, notify }: SettingsProps) {
@@ -46,6 +47,10 @@ export default function Settings({ config, onSaved, notify }: SettingsProps) {
 
   function update<Key extends keyof FormState>(key: Key, value: FormState[Key]): void {
     setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  function updateSatellite(key: keyof SatelliteSettings, value: string): void {
+    setForm((current) => ({ ...current, satellite: { ...current.satellite, [key]: Number(value) } }));
   }
 
   function report(severity: "success" | "error" | "info", summary: string, detail?: string): void {
@@ -75,6 +80,7 @@ export default function Settings({ config, onSaved, notify }: SettingsProps) {
         playbackDevice: form.playbackDevice,
         captureDevice: form.captureDevice,
         autoStart: form.autoStart,
+        satellite: form.satellite,
       };
       if (form.token) update.token = form.token;
       const saved = await api.saveConfig(update);
@@ -146,6 +152,24 @@ export default function Settings({ config, onSaved, notify }: SettingsProps) {
       <section className="surface-panel runtime-setting">
         <div><h2>Автозапуск</h2><p>Запускать голосового ассистента после старта контейнера, если конфигурация заполнена.</p></div>
         <InputSwitch checked={form.autoStart} onChange={(event) => update("autoStart", Boolean(event.value))} inputId="autostart" aria-label="Автозапуск ассистента" />
+      </section>
+
+      <section className="surface-panel form-section">
+        <div className="panel-heading"><div><span className="section-label">Распределённые ноды</span><h2>Пул workers и таймауты</h2></div></div>
+        <p className="muted">Новые таймауты применяются к новым сессиям. Worker остаётся закреплён за нодой на всё окно продолжения диалога.</p>
+        <div className="form-grid timeout-grid">
+          {([
+            ["llmWorkersMin", "Workers минимум", 1, 2],
+            ["llmWorkersMax", "Workers максимум", 1, 2],
+            ["llmWorkerIdleTimeoutSeconds", "Простой worker, с", 30, 86400],
+            ["llmWorkerStartupTimeoutSeconds", "Запуск worker, с", 10, 300],
+            ["followUpTimeoutSeconds", "Продолжение диалога, с", 0, 60],
+            ["speechStartTimeoutSeconds", "Начало речи, с", 2, 30],
+            ["utteranceTimeoutSeconds", "Длина фразы, с", 5, 120],
+            ["commandTimeoutSeconds", "LLM и MCP, с", 10, 300],
+            ["playbackTimeoutSeconds", "Воспроизведение, с", 5, 180],
+          ] as const).map(([key, label, min, max]) => <label className="field" key={key}><span>{label}</span><InputText type="number" min={min} max={max} value={String(form.satellite[key])} onChange={(event) => updateSatellite(key, event.target.value)} /></label>)}
+        </div>
       </section>
     </form>
   );

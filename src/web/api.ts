@@ -9,6 +9,10 @@ import type {
   LogEntry,
   McpCatalog,
   PublicAppConfig,
+  SatelliteNode,
+  SatelliteNodeUpdate,
+  SatelliteOverview,
+  SatelliteToken,
   TextCommandResult,
 } from "../shared/types";
 
@@ -43,6 +47,16 @@ export const api = {
   stop: () => request<AssistantStatus>("/api/assistant/stop", json("POST")),
   restart: () => request<AssistantStatus>("/api/assistant/restart", json("POST")),
   text: (command: string) => request<TextCommandResult>("/api/assistant/text", json("POST", { command })),
+  satellites: () => request<SatelliteOverview>("/api/satellites"),
+  createSatellite: (body: { nodeId: string; name: string; roomId: string; haAreaId: string }) =>
+    request<SatelliteToken>("/api/satellites", json("POST", body)),
+  updateSatellite: (nodeId: string, update: SatelliteNodeUpdate) =>
+    request<SatelliteNode>(`/api/satellites/${nodeId}`, json("PATCH", update)),
+  deleteSatellite: (nodeId: string) => request<{ ok: boolean }>(`/api/satellites/${nodeId}`, json("DELETE")),
+  rotateSatelliteToken: (nodeId: string) => request<SatelliteToken>(`/api/satellites/${nodeId}/token`, json("POST")),
+  revokeSatelliteToken: (nodeId: string) => request<SatelliteNode>(`/api/satellites/${nodeId}/revoke`, json("POST")),
+  restartSatellite: (nodeId: string) => request<{ ok: boolean }>(`/api/satellites/${nodeId}/restart`, json("POST")),
+  integrationToken: () => request<{ token: string }>("/api/satellites/integration-token", json("POST")),
   logs: () => request<LogEntry[]>("/api/logs?limit=1000"),
   clearLogs: () => request<{ ok: boolean }>("/api/logs", json("DELETE")),
 };

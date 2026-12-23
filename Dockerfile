@@ -38,11 +38,35 @@ RUN set -eux; \
     mkdir -p /out; \
     cp /src/build/offline_assistant/offline_assistant_demo /out/offline_assistant_demo
 
-FROM sdk-build AS sdk-package
+FROM sdk-build AS media-build
+ARG TARGETARCH
+ARG BUILD_JOBS=4
+COPY src/native /src/example/media_adapter
+RUN set -eux; \
+    case "${TARGETARCH}" in \
+      amd64) os=linux_x86_64 ;; \
+      arm64) os=linux_aarch64 ;; \
+      *) echo "Unsupported TARGETARCH=${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    if [ "${os}" = linux_aarch64 ]; then \
+      cmake -S /src/example/media_adapter -B /src/build/media_adapter \
+        -DCMAKE_BUILD_TYPE=Release -DGIGA_EDGE_DEPS_BUILD="/src/build_${os}" \
+        -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+        -DCMAKE_TOOLCHAIN_FILE=/src/tools/cmake/linux_aarch64.toolchain.cmake \
+        -DCMAKE_FIND_ROOT_PATH="/src/build_${os}/install"; \
+    else \
+      cmake -S /src/example/media_adapter -B /src/build/media_adapter \
+        -DCMAKE_BUILD_TYPE=Release -DGIGA_EDGE_DEPS_BUILD="/src/build_${os}" \
+        -DCMAKE_POLICY_VERSION_MINIMUM=3.5; \
+    fi; \
+    cmake --build /src/build/media_adapter -j"${BUILD_JOBS}" --target gigaedge_media_adapter gigaedge_tts; \
+    cp /src/build/media_adapter/gigaedge_media_adapter /src/build/media_adapter/gigaedge_tts /out/
+
+FROM media-build AS sdk-package
 ARG TARGETARCH
 RUN case "${TARGETARCH}" in \
-      amd64) strip --strip-unneeded /out/offline_assistant_demo ;; \
-      arm64) aarch64-linux-gnu-strip --strip-unneeded /out/offline_assistant_demo ;; \
+      amd64) strip --strip-unneeded /out/offline_assistant_demo /out/gigaedge_media_adapter /out/gigaedge_tts ;; \
+      arm64) aarch64-linux-gnu-strip --strip-unneeded /out/offline_assistant_demo /out/gigaedge_media_adapter /out/gigaedge_tts ;; \
       *) exit 1 ;; \
     esac
 
@@ -89,18 +113,20 @@ ENV DEBIAN_FRONTEND=noninteractive \
     GIGAEDGE_PORT=8080 \
     LC_ALL=C.UTF-8
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    alsa-utils libasound2t64 pipewire-alsa libstdc++6 libgcc-s1 ca-certificates tini \
+    alsa-utils libasound2t64 pipewire-alsa libstdc++6 libgcc-s1 ca-certificates ffmpeg tini \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /data /opt/gigaedge/licenses
 COPY --from=sdk-package /out/offline_assistant_demo /opt/gigaedge/offline_assistant_demo
+COPY --from=sdk-package /out/gigaedge_media_adapter /opt/gigaedge/gigaedge_media_adapter
+COPY --from=sdk-package /out/gigaedge_tts /opt/gigaedge/gigaedge_tts
 COPY --from=sdk-build /src/LICENSE /src/NOTICE /opt/gigaedge/licenses/
 COPY --from=sdk-build /src/example/offline_assistant/model/meta.json /opt/gigaedge/model/meta.json
 COPY --from=models /model /opt/gigaedge/model
 COPY --from=web-build /app/dist/gigaedge-web /opt/gigaedge/gigaedge-web
 COPY --from=web-build /app/dist/public /opt/gigaedge/public
-RUN chmod 0755 /opt/gigaedge/gigaedge-web /opt/gigaedge/offline_assistant_demo \
-    && ldd /opt/gigaedge/offline_assistant_demo \
-    && test -z "$(ldd /opt/gigaedge/offline_assistant_demo | awk '/not found/')"
+RUN chmod 0755 /opt/gigaedge/gigaedge-web /opt/gigaedge/offline_assistant_demo /opt/gigaedge/gigaedge_media_adapter /opt/gigaedge/gigaedge_tts \
+    && ldd /opt/gigaedge/offline_assistant_demo /opt/gigaedge/gigaedge_media_adapter /opt/gigaedge/gigaedge_tts \
+    && test -z "$(ldd /opt/gigaedge/offline_assistant_demo /opt/gigaedge/gigaedge_media_adapter /opt/gigaedge/gigaedge_tts | awk '/not found/')"
 VOLUME ["/data"]
 EXPOSE 8080
 STOPSIGNAL SIGTERM

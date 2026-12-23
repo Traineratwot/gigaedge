@@ -10,3 +10,7 @@
 | PrimeReact / PrimeIcons | https://primereact.org | MIT |
 | Golos Text | https://fonts.google.com/specimen/Golos+Text | SIL Open Font License 1.1 |
 | Vite | https://vite.dev | MIT |
+| FFmpeg | https://ffmpeg.org | LGPL/GPL в зависимости от сборки Ubuntu; используется для преобразования WAV/MP3 |
+| Opus | https://opus-codec.org | BSD 3-Clause; RTP-кодеки вызываются через системный `libopus.so.0` |
+| websockets | https://github.com/python-websockets/websockets | BSD 3-Clause; клиент Raspberry Pi |
+| ESP-IDF | https://github.com/espressif/esp-idf | Apache 2.0; прошивка ESP32-S3 |

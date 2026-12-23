@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0 — 2026-12-24
+
+### Добавлено
+
+- Реализован C++ media adapter на публичном API GigaEdge SDK: внешний PCM 16 кГц, отдельный spotter «Гига Ёж», долгоживущие ASR → LLM/MCP → TTS workers, reset истории/KV-cache и PCM TTS 24 кГц с бинарным framing.
+- Добавлены реестр до четырёх нод, одноразовые токены с SHA-256-хэшами, ротация/отзыв, WSS с Bearer-аутентификацией и fingerprint, heartbeat, подтверждения и дедупликация сообщений протокола v1.
+- Реализованы RTP/Opus и отладочный PCM16, jitter/reordering/PLC, pre-roll, обратный RTP на исходную ноду, RTCP SR/RR и телеметрия; Compose публикует UDP 40000–40099.
+- Добавлены сессии с комнатой и session/playback fencing, follow-up, таймауты, локальные сигналы и пул LLM workers без общей очереди, с cgroup memory guard и изолированной YAML-комнатой.
+- Добавлена вкладка «Ноды»: provisioning, комнаты, микрофон, громкость, mute, звуковые сигналы, диагностика, workers и сессии. В «Настройки» вынесены лимиты workers и таймауты.
+- Добавлена нормативная спецификация `docs/satellite-protocol.md` и custom component Home Assistant с отдельными Device/entities, Media Player, WAV/MP3-объявлениями, Area, микрофоном, сигналами и Restart.
+- Созданы независимые репозитории `gigaedge-satellite-rpi` (Python/GStreamer/AEC/systemd) и `gigaedge-satellite-esp32` (ESP-IDF, начальный PCM16, NVS и проверка fingerprint), с тестами и release workflows.
+
+### Изменено
+
+- Docker-образ включает `gigaedge_media_adapter`, standalone `gigaedge_tts`, FFmpeg и системный Opus; runtime-проверка `ldd` охватывает все SDK-бинарники.
+
 ## 0.1.0 — 2026-12-23
 
 ### Добавлено

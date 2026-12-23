@@ -1,0 +1,19 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Подключение GigaEdge",
+        "data": {
+          "url": "URL сервера GigaEdge",
+          "token": "Integration token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Не удалось подключиться к GigaEdge"
+    },
+    "abort": {
+      "already_configured": "Этот сервер уже настроен"
+    }
+  }
+}
