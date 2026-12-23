@@ -22,7 +22,9 @@ gigaedge/
 │       ├── styles.css         # адаптивная operational-тема
 │       └── components/        # обзор, настройки, каталог HA/MCP, журнал и статус
 ├── public/favicon.svg      # внешний статический asset
-├── docs/screenshots/       # снимки интерфейса для README
+├── docs/
+│   ├── satellite-audio-plan.md # архитектура и этапы распределённых голосовых нод
+│   └── screenshots/       # снимки интерфейса для README
 ├── scripts/build-multiarch.ts # Buildx: native --load, OCI или registry --push
 ├── Dockerfile              # SDK + models + per-arch AOT + minimal runtime
 ├── compose.yml             # запуск с /dev/snd и persistent /data
