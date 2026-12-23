@@ -59,6 +59,15 @@ docker compose -f compose.dev.yml up -d
 
 Проверь UI на `http://localhost:5173` и API через `http://localhost:5173/api/health`. Frontend открывается через Vite HMR и использует примонтированные исходники; backend, SDK и модели остаются в контейнере. При изменениях только web-части не пересобирай SDK-образ.
 
+На рабочем ПК с PipeWire запускай development Compose вместе с desktop override, иначе аудиотест `pipewire` завершится ошибкой `Host is down`:
+
+```bash
+PIPEWIRE_SOCKET="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pipewire-0" \
+  docker compose -f compose.dev.yml -f compose.desktop.yml up -d
+```
+
+Для остановки такого окружения используй те же `-f` с командой `down`.
+
 После проверки останови окружение:
 
 ```bash

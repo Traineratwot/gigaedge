@@ -128,6 +128,15 @@ docker compose -f compose.dev.yml up --build
 
 `VITE_API_PROXY=http://gigaedge:8080` направляет API-запросы во внутреннюю сеть Compose. Порт UI меняется через `DEV_WEB_PORT`, порт API — через `API_PORT`. Frontend `node_modules` кэшируются в отдельном volume и не попадают на хост. Для остановки и удаления dev-контейнеров выполните `docker compose -f compose.dev.yml down`.
 
+Для аудиотеста через PipeWire на рабочем ПК добавьте desktop override:
+
+```bash
+PIPEWIRE_SOCKET="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pipewire-0" \
+  docker compose -f compose.dev.yml -f compose.desktop.yml up -d
+```
+
+Без этого override выбор устройства `pipewire` приводит к `arecord: audio open error: Host is down`, потому что сокет рабочего стола не проброшен в backend-контейнер.
+
 ## Каталог устройств и синонимы
 
 Вкладка **Дом и MCP** запрашивает `tools/list`, `homeassistant__GetLiveContext` и `/api/states`. Для каждого доступного модели устройства отображаются исходное имя, entity ID, домен, комната, состояние, атрибуты и подходящие MCP-действия. Для инструментов доступны описание и JSON-схема аргументов; исходный Live Context можно раскрыть целиком.

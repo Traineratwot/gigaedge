@@ -127,3 +127,11 @@
 **Сделал:** добавил `compose.dev.yml` с backend и отдельным Bun/Vite сервисом. В web проброшены только `src/web`, `src/shared`, `public` и конфигурационные файлы; зависимости хранятся в named volume. Для proxy внутри Compose добавил `VITE_API_PROXY`, по умолчанию локальное поведение Vite не изменилось.
 
 **Итог:** UI доступен на 5173 с HMR, API проксируется на `gigaedge:8080`, а изменение frontend не требует пересборки SDK-образа.
+
+## PipeWire Host is down в development Compose
+
+**Хотел:** устранить ошибку `arecord: audio open error: Host is down` при выбранном системном устройстве PipeWire.
+
+**Сделал:** проверил запущенный `gigaedge-dev`: он был создан только с `compose.dev.yml`, поэтому имел `/dev/snd`, но не сокет `/run/host-user/pipewire-0`. Запустил dev вместе с `compose.desktop.yml` и проверил реальный `arecord -D pipewire`.
+
+**Итог:** запись через PipeWire успешна. В `AGENTS.md` и README закреплён combined dev/desktop запуск, а обработчик аудиоошибок теперь прямо подсказывает подключить desktop override.

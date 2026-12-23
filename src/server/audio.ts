@@ -29,6 +29,9 @@ function audioTestError(output: string, fallback: string): Error {
   if (/device or resource busy/i.test(details)) {
     return new Error("Устройство занято другим процессом. На ПК с PipeWire выберите «Системный звук» или остановите процесс, использующий устройство");
   }
+  if (/host is down/i.test(details)) {
+    return new Error("PipeWire недоступен из контейнера. Подключите compose.desktop.yml или выберите прямое ALSA-устройство");
+  }
   return new Error(details || fallback);
 }
 
