@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import type { AssistantLifecycle, AssistantStatus, LogLevel, TextCommandResult } from "../shared/types";
 import { AudioService } from "./audio";
-import { ConfigStore, haMcpUrl } from "./config";
+import { ConfigStore } from "./config";
 import { LogStore } from "./logs";
 
 type Child = Bun.Subprocess<"pipe", "pipe", "pipe">;
@@ -11,6 +11,7 @@ interface AssistantOptions {
   demoPath: string;
   modelDir: string;
   standaloneMcpUrl: string;
+  sdkMcpUrl: string;
   config: ConfigStore;
   audio: AudioService;
   logs: LogStore;
@@ -51,7 +52,7 @@ export class AssistantManager {
     this.options.logs.addSecret(config.token);
     await this.options.audio.writeConfig(config);
     await this.options.config.applyModelConfig(this.options.modelDir);
-    const child = this.spawn(["--ha-url", haMcpUrl(config.haUrl), this.options.modelDir], config.token);
+    const child = this.spawn(["--ha-url", this.options.sdkMcpUrl, this.options.modelDir], config.token);
     this.child = child;
     this.state = "starting";
     this.startedAt = Date.now();
@@ -97,7 +98,7 @@ export class AssistantManager {
 
     this.options.logs.addSecret(config.token);
     await this.options.config.applyModelConfig(this.options.modelDir);
-    const mcpUrl = standalone ? this.options.standaloneMcpUrl : haMcpUrl(config.haUrl);
+    const mcpUrl = standalone ? this.options.standaloneMcpUrl : this.options.sdkMcpUrl;
     const child = this.spawn(
       ["--ha-url", mcpUrl, "--text", "--mute", this.options.modelDir],
       standalone ? "standalone" : config.token,

@@ -42,6 +42,12 @@ function safeEqual(left: string, right: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+export function authorizedBearer(request: Request, token: string): boolean {
+  if (!token) return false;
+  const header = request.headers.get("authorization") ?? "";
+  return header.startsWith("Bearer ") && safeEqual(header.slice(7), token);
+}
+
 export function authorized(request: Request, password: string): boolean {
   if (!password) return true;
   const header = request.headers.get("authorization") ?? "";

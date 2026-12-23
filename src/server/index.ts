@@ -3,10 +3,11 @@ import type { AudioKind, ConfigUpdate } from "../shared/types";
 import { AssistantManager } from "./assistant";
 import { AudioService } from "./audio";
 import { ConfigStore, validateAudioDevice } from "./config";
-import { testHomeAssistant } from "./ha";
-import { authorized, booleanField, HttpError, readBody, stringField, unauthorized } from "./http";
+import { fetchMcpCatalog, testHomeAssistant } from "./ha";
+import { authorized, authorizedBearer, booleanField, HttpError, readBody, stringField, unauthorized } from "./http";
 import { LogStore } from "./logs";
 import { errorMessage } from "./process";
+import { proxyMcp } from "./mcp-proxy";
 import { serveStatic } from "./static";
 import { handleStandaloneMcp } from "./standalone-mcp";
 
@@ -42,6 +43,7 @@ const assistant = new AssistantManager({
   demoPath,
   modelDir,
   standaloneMcpUrl: `http://127.0.0.1:${port}/api/standalone/mcp`,
+  sdkMcpUrl: `http://127.0.0.1:${port}/api/sdk/mcp`,
   config,
   audio,
   logs,
@@ -80,6 +82,11 @@ async function handleApi(request: Request, pathname: string): Promise<Response> 
     return Response.json({ status: "ok", assistant: (await assistant.status()).state });
   }
   if (pathname === "/api/standalone/mcp" && method === "POST") return handleStandaloneMcp(request);
+  if (pathname === "/api/sdk/mcp" && method === "POST") {
+    const saved = config.get();
+    if (!authorizedBearer(request, saved.token)) return Response.json({ error: "Некорректный токен SDK" }, { status: 401 });
+    return proxyMcp(request, saved.haUrl, saved.token, saved.aliases);
+  }
   if (!authorized(request, webPassword)) return unauthorized();
   if (pathname === "/api/events" && method === "GET") return eventStream();
 
@@ -117,6 +124,18 @@ async function handleApi(request: Request, pathname: string): Promise<Response> 
     const saved = config.get();
     const result = await testHomeAssistant(stringField(body, "haUrl") ?? saved.haUrl, stringField(body, "token") || saved.token);
     return Response.json(result);
+  }
+
+  if (pathname === "/api/ha/catalog" && method === "GET") {
+    const saved = config.get();
+    return Response.json(await fetchMcpCatalog(saved.haUrl, saved.token, saved.aliases));
+  }
+  if (pathname === "/api/ha/aliases" && method === "PUT") {
+    const body = await readBody(request);
+    await config.updateAliases(body.aliases);
+    const aliases = config.get().aliases;
+    logs.add("info", "server", `Словарь ассистента сохранён: ${aliases.length} записей`);
+    return Response.json({ ok: true, aliases });
   }
 
   if (pathname === "/api/audio/devices" && method === "GET") return Response.json(await audio.listDevices());

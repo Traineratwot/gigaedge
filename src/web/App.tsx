@@ -3,6 +3,7 @@ import { Button } from "primereact/button";
 import { ProgressSpinner } from "primereact/progressspinner";
 import type { AssistantStatus, PublicAppConfig } from "../shared/types";
 import { api } from "./api";
+import Catalog from "./components/Catalog";
 import Logs from "./components/Logs";
 import Overview from "./components/Overview";
 import Settings from "./components/Settings";
@@ -18,6 +19,7 @@ interface Notice {
 const navigation = [
   { label: "Обзор", icon: "pi pi-objects-column" },
   { label: "Настройки", icon: "pi pi-sliders-h" },
+  { label: "Дом и MCP", icon: "pi pi-sitemap" },
   { label: "Журнал", icon: "pi pi-align-left" },
 ];
 
@@ -93,7 +95,8 @@ export default function App() {
           <>
             <div className={activeTab === 0 ? "tab-page" : "tab-page"} hidden={activeTab !== 0}><Overview status={status} config={config} onStatus={setStatus} notify={notify} /></div>
             <div className="tab-page" hidden={activeTab !== 1}><Settings config={config} onSaved={(next) => { setConfig(next); void refreshStatus(); }} notify={notify} /></div>
-            <div className="tab-page" hidden={activeTab !== 2}><Logs notify={notify} /></div>
+            <div className="tab-page" hidden={activeTab !== 2}><Catalog config={config} notify={notify} /></div>
+            <div className="tab-page" hidden={activeTab !== 3}><Logs notify={notify} /></div>
           </>
         ) : null}
       </main>

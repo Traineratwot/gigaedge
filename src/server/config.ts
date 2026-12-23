@@ -1,7 +1,7 @@
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseDocument } from "yaml";
-import type { AppConfig, ConfigUpdate, PublicAppConfig } from "../shared/types";
+import type { AppConfig, AssistantAlias, AssistantAliasKind, ConfigUpdate, PublicAppConfig } from "../shared/types";
 
 const defaults: AppConfig = {
   haUrl: "http://127.0.0.1:8123",
@@ -10,7 +10,36 @@ const defaults: AppConfig = {
   playbackDevice: "",
   captureDevice: "",
   autoStart: true,
+  aliases: [],
 };
+
+function normalizeAliases(value: unknown): AssistantAlias[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 1_000) throw new Error("Список синонимов должен содержать не более 1000 записей");
+  const result = new Map<string, AssistantAlias>();
+  for (const item of value) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("Некорректная запись синонимов");
+    const candidate = item as Record<string, unknown>;
+    const kind = candidate.kind as AssistantAliasKind;
+    if (!(["device", "room", "action"] as const).includes(kind)) throw new Error("Неизвестный тип синонимов");
+    if (typeof candidate.target !== "string" || !candidate.target.trim() || candidate.target.length > 200) {
+      throw new Error("Исходное имя для синонимов должно содержать от 1 до 200 символов");
+    }
+    if (candidate.name !== undefined && typeof candidate.name !== "string") throw new Error("Имя для ассистента должно быть строкой");
+    if (candidate.aliases !== undefined && (!Array.isArray(candidate.aliases) || candidate.aliases.length > 12)) {
+      throw new Error("Для одного имени можно задать не более 12 синонимов");
+    }
+    const target = candidate.target.trim();
+    const name = typeof candidate.name === "string" && candidate.name.trim() ? candidate.name.trim() : target;
+    if (name.length > 160) throw new Error("Имя для ассистента слишком длинное");
+    const aliases = [...new Set((candidate.aliases as unknown[] | undefined ?? []).map((alias) => {
+      if (typeof alias !== "string" || alias.length > 160) throw new Error("Синоним должен быть строкой не длиннее 160 символов");
+      return alias.trim();
+    }).filter(Boolean))];
+    result.set(`${kind}\0${target}`, { kind, target, name, aliases });
+  }
+  return [...result.values()];
+}
 
 export function normalizeHaUrl(input: string): string {
   const value = input.trim();
@@ -67,6 +96,7 @@ export class ConfigStore {
         playbackDevice: validateAudioDevice(stored.playbackDevice ?? "", "Устройство вывода"),
         captureDevice: validateAudioDevice(stored.captureDevice ?? "", "Устройство ввода"),
         autoStart: stored.autoStart ?? true,
+        aliases: normalizeAliases(stored.aliases),
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
@@ -77,7 +107,12 @@ export class ConfigStore {
   }
 
   get(): AppConfig {
-    return { ...this.value };
+    return { ...this.value, aliases: this.value.aliases.map((alias) => ({ ...alias, aliases: [...alias.aliases] })) };
+  }
+
+  async updateAliases(aliases: unknown): Promise<void> {
+    this.value = { ...this.value, aliases: normalizeAliases(aliases) };
+    await this.persist();
   }
 
   public(): PublicAppConfig {

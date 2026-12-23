@@ -7,19 +7,20 @@ gigaedge/
 │   ├── server/
 │   │   ├── index.ts           # HTTP API, SSE, статика и entrypoint bun compile
 │   │   ├── assistant.ts       # жизненный цикл SDK, stdout/stderr и метрики /proc
-│   │   ├── config.ts          # защищённая конфигурация и current_room
+│   │   ├── config.ts          # защищённая конфигурация, current_room и словарь синонимов
 │   │   ├── audio.ts           # ALSA discovery, asound.conf и аудиотесты
-│   │   ├── ha.ts              # проверка HA REST API и MCP initialize
+│   │   ├── ha.ts              # HA REST/MCP client, каталог Live Context и tools/list
+│   │   ├── mcp-proxy.ts       # MCP-proxy SDK, словарь имён и обратная подстановка синонимов
 │   │   ├── standalone-mcp.ts  # локальный MCP-контекст для текстовой проверки без HA
 │   │   ├── logs.ts            # ring buffer, ротация, redaction и подписчики
 │   │   ├── static.ts          # безопасная раздача внешних web-ассетов
-│   │   ├── http.ts            # JSON-валидация и Basic auth
+│   │   ├── http.ts            # JSON-валидация, Basic auth и Bearer auth для MCP-proxy
 │   │   └── process.ts         # запуск коротких процессов с timeout
 │   └── web/
 │       ├── App.tsx            # оболочка, навигация и загрузка состояния
 │       ├── api.ts             # типизированный API-клиент
 │       ├── styles.css         # адаптивная operational-тема
-│       └── components/        # обзор, настройки, журнал и статус
+│       └── components/        # обзор, настройки, каталог HA/MCP, журнал и статус
 ├── public/favicon.svg      # внешний статический asset
 ├── scripts/build-multiarch.ts # Buildx: native --load, OCI или registry --push
 ├── Dockerfile              # SDK + models + per-arch AOT + minimal runtime

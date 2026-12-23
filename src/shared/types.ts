@@ -2,6 +2,15 @@ export type AudioKind = "playback" | "capture";
 export type AssistantLifecycle = "stopped" | "starting" | "running" | "stopping" | "error";
 export type LogLevel = "info" | "warn" | "error";
 
+export type AssistantAliasKind = "device" | "room" | "action";
+
+export interface AssistantAlias {
+  kind: AssistantAliasKind;
+  target: string;
+  name: string;
+  aliases: string[];
+}
+
 export interface AppConfig {
   haUrl: string;
   token: string;
@@ -9,6 +18,7 @@ export interface AppConfig {
   playbackDevice: string;
   captureDevice: string;
   autoStart: boolean;
+  aliases: AssistantAlias[];
 }
 
 export interface PublicAppConfig {
@@ -81,4 +91,41 @@ export interface TextCommandResult {
 export interface HaTestResult {
   ok: boolean;
   message: string;
+}
+
+export interface HaDevice {
+  id: string;
+  name: string;
+  domain: string;
+  state: string;
+  area: string;
+  attributes: Record<string, unknown>;
+  assistantName: string;
+  aliases: string[];
+}
+
+export interface HaArea {
+  name: string;
+  deviceCount: number;
+  assistantName: string;
+  aliases: string[];
+}
+
+export interface McpTool {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown> | null;
+  assistantName: string;
+  aliases: string[];
+}
+
+export interface McpCatalog {
+  fetchedAt: string;
+  protocolVersion: string;
+  serverName: string;
+  serverVersion: string;
+  devices: HaDevice[];
+  areas: HaArea[];
+  tools: McpTool[];
+  context: string;
 }

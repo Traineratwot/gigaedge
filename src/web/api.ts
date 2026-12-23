@@ -1,10 +1,12 @@
 import type {
+  AssistantAlias,
   AssistantStatus,
   AudioDevicesResponse,
   AudioKind,
   ConfigUpdate,
   HaTestResult,
   LogEntry,
+  McpCatalog,
   PublicAppConfig,
   TextCommandResult,
 } from "../shared/types";
@@ -29,6 +31,8 @@ export const api = {
   config: () => request<PublicAppConfig>("/api/config"),
   saveConfig: (update: ConfigUpdate) => request<PublicAppConfig>("/api/config", json("PUT", update)),
   testHa: (haUrl: string, token: string) => request<HaTestResult>("/api/ha/test", json("POST", { haUrl, token })),
+  catalog: () => request<McpCatalog>("/api/ha/catalog"),
+  saveAliases: (aliases: AssistantAlias[]) => request<{ ok: boolean; aliases: AssistantAlias[] }>("/api/ha/aliases", json("PUT", { aliases })),
   audioDevices: () => request<AudioDevicesResponse>("/api/audio/devices"),
   testAudio: (kind: AudioKind, device: string, playbackDevice: string) =>
     request<{ ok: boolean; message: string }>("/api/audio/test", json("POST", { kind, device, playbackDevice })),
