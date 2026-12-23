@@ -1,6 +1,9 @@
-import type { AssistantAlias, AssistantAliasKind } from "../shared/types";
+import type { AssistantAlias, AssistantAliasKind, LogLevel } from "../shared/types";
 import { haMcpUrl } from "./config";
+import { verifyPowerStates } from "./ha";
 import { readBody } from "./http";
+
+type ProxyLogger = (level: LogLevel, message: string) => void;
 
 function object(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -62,6 +65,108 @@ function prepareRequest(message: Record<string, unknown>, aliases: AssistantAlia
   };
 }
 
+interface ActionTargets {
+  success: string[];
+  failed: string[];
+}
+
+function actionPayloads(result: Record<string, unknown>): unknown[] {
+  const payloads: unknown[] = [result.structuredContent];
+  if (!Array.isArray(result.content)) return payloads;
+  for (const item of result.content) {
+    const content = object(item);
+    if (content.type !== "text" || typeof content.text !== "string") continue;
+    try {
+      const parsed: unknown = JSON.parse(content.text);
+      payloads.push(parsed);
+      const nested = object(parsed).result;
+      if (typeof nested === "string") {
+        try {
+          payloads.push(JSON.parse(nested));
+        } catch {
+          payloads.push(nested);
+        }
+      }
+    } catch {
+      payloads.push(content.text);
+    }
+  }
+  return payloads;
+}
+
+function actionTargets(result: Record<string, unknown>): ActionTargets {
+  const success = new Set<string>();
+  const failed = new Set<string>();
+  for (const payload of actionPayloads(result)) {
+    const data = object(object(payload).data);
+    for (const [key, target] of [["success", success], ["failed", failed]] as const) {
+      const entries = data[key];
+      if (!Array.isArray(entries)) continue;
+      for (const entry of entries) {
+        const candidate = object(entry);
+        const id = candidate.id;
+        if (candidate.type === "entity" && typeof id === "string" && id.includes(".")) target.add(id);
+      }
+    }
+  }
+  return { success: [...success], failed: [...failed] };
+}
+
+function powerAction(message: Record<string, unknown>): "on" | "off" | null {
+  if (message.method !== "tools/call") return null;
+  const name = object(message.params).name;
+  if (typeof name !== "string") return null;
+  if (name.endsWith("HassTurnOn")) return "on";
+  if (name.endsWith("HassTurnOff")) return "off";
+  return null;
+}
+
+function actionFailure(result: Record<string, unknown>, message: string): Record<string, unknown> {
+  return { ...result, content: [{ type: "text", text: JSON.stringify({ result: message }) }], isError: true };
+}
+
+async function verifyActionResult(
+  message: Record<string, unknown>,
+  result: Record<string, unknown>,
+  baseUrl: string,
+  token: string,
+  log: ProxyLogger,
+): Promise<Record<string, unknown>> {
+  const expectedState = powerAction(message);
+  if (!expectedState || result.isError === true) return result;
+  const targets = actionTargets(result);
+  if (targets.failed.length > 0) {
+    const text = `Проверка GigaEdge: Home Assistant сообщил о неудаче для ${targets.failed.join(", ")}. Не утверждай, что действие выполнено.`;
+    log("warn", text);
+    return actionFailure(result, text);
+  }
+  const entityIds = targets.success.filter((id) => /^(?:switch|light)\./.test(id));
+  if (entityIds.length === 0) {
+    if (targets.success.length > 0) return result;
+    const text = "Проверка GigaEdge: Home Assistant не подтвердил ни одного затронутого выключателя или светильника. Команда не выполнена; не сообщай пользователю об успехе.";
+    log("warn", text);
+    return actionFailure(result, text);
+  }
+
+  const action = expectedState === "on" ? "включения" : "выключения";
+  try {
+    const verification = await verifyPowerStates(baseUrl, token, entityIds, expectedState);
+    const states = verification.states.map((candidate) => `${candidate.entityId}=${candidate.state}`).join(", ");
+    if (!verification.matches) {
+      const text = `Проверка GigaEdge: команда ${action} НЕ выполнена. Ожидалось состояние ${expectedState}, фактически: ${states}. Не утверждай, что действие выполнено; скажи пользователю, что устройство не изменило состояние.`;
+      log("warn", text);
+      return actionFailure(result, text);
+    }
+    const text = `Проверка GigaEdge: команда ${action} выполнена и подтверждена фактическим состоянием Home Assistant: ${states}.`;
+    log("info", text);
+    return result;
+  } catch (error) {
+    const text = `Проверка GigaEdge: не удалось подтвердить фактическое состояние после команды ${action}: ${String(error)}. Действие неподтверждено; не сообщай пользователю об успехе.`;
+    log("warn", text);
+    return actionFailure(result, text);
+  }
+}
+
 function transformResult(message: Record<string, unknown>, result: Record<string, unknown>, aliases: AssistantAlias[]): Record<string, unknown> {
   if (message.method === "tools/list" && Array.isArray(result.tools)) {
     return {
@@ -97,22 +202,43 @@ function transformResult(message: Record<string, unknown>, result: Record<string
   return result;
 }
 
-function transformBody(body: string, message: Record<string, unknown>, aliases: AssistantAlias[]): string {
-  if (!body || vocabulary(aliases) === "") return body;
-  const transform = (json: string): string => {
+async function transformBody(
+  body: string,
+  message: Record<string, unknown>,
+  aliases: AssistantAlias[],
+  baseUrl: string,
+  token: string,
+  log: ProxyLogger,
+): Promise<string> {
+  if (!body) return body;
+  const transform = async (json: string): Promise<string> => {
     const payload = JSON.parse(json) as Record<string, unknown>;
     if (payload.result && typeof payload.result === "object" && !Array.isArray(payload.result)) {
-      payload.result = transformResult(message, payload.result as Record<string, unknown>, aliases);
+      let result = transformResult(message, payload.result as Record<string, unknown>, aliases);
+      result = await verifyActionResult(message, result, baseUrl, token, log);
+      payload.result = result;
     }
     return JSON.stringify(payload);
   };
   if (body.trimStart().startsWith("{")) return transform(body);
-  return body.split("\n").map((line) => line.startsWith("data:") ? `data: ${transform(line.slice(5).trim())}` : line).join("\n");
+  const lines = body.split("\n");
+  const transformed = await Promise.all(lines.map(async (line) => line.startsWith("data:") ? `data: ${await transform(line.slice(5).trim())}` : line));
+  return transformed.join("\n");
 }
 
-export async function proxyMcp(request: Request, baseUrl: string, token: string, aliases: AssistantAlias[]): Promise<Response> {
+export async function proxyMcp(
+  request: Request,
+  baseUrl: string,
+  token: string,
+  aliases: AssistantAlias[],
+  log: ProxyLogger = () => {},
+): Promise<Response> {
   const message = await readBody(request);
   const outgoing = prepareRequest(message, aliases);
+  if (powerAction(message)) {
+    const params = object(outgoing.params);
+    log("info", `Вызов ${String(params.name)}: ${JSON.stringify(object(params.arguments))}`);
+  }
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",
@@ -128,7 +254,7 @@ export async function proxyMcp(request: Request, baseUrl: string, token: string,
     body: JSON.stringify(outgoing),
     signal: AbortSignal.timeout(90_000),
   });
-  const body = transformBody(await response.text(), message, aliases);
+  const body = await transformBody(await response.text(), message, aliases, baseUrl, token, log);
   const responseHeaders = new Headers();
   const contentType = response.headers.get("content-type");
   const upstreamSession = response.headers.get("mcp-session-id");

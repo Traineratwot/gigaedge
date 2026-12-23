@@ -90,6 +90,30 @@ async function haStates(baseUrl: string, token: string): Promise<HaState[]> {
   return value as HaState[];
 }
 
+export interface HaVerifiedState {
+  entityId: string;
+  state: string;
+}
+
+export async function verifyPowerStates(
+  baseUrl: string,
+  token: string,
+  entityIds: string[],
+  expectedState: "on" | "off",
+): Promise<{ matches: boolean; states: HaVerifiedState[] }> {
+  let verified: HaVerifiedState[] = [];
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const states = await haStates(baseUrl, token);
+    verified = entityIds.map((entityId) => ({
+      entityId,
+      state: String(states.find((candidate) => candidate.entity_id === entityId)?.state ?? "not_found").toLowerCase(),
+    }));
+    if (verified.every((candidate) => candidate.state === expectedState)) return { matches: true, states: verified };
+    if (attempt < 9) await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  return { matches: false, states: verified };
+}
+
 function mcpText(result: Record<string, unknown>): string {
   const content = result.content;
   if (!Array.isArray(content)) return "";

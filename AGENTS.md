@@ -9,8 +9,8 @@ gigaedge/
 │   │   ├── assistant.ts       # жизненный цикл SDK, stdout/stderr и метрики /proc
 │   │   ├── config.ts          # защищённая конфигурация, current_room и словарь синонимов
 │   │   ├── audio.ts           # ALSA discovery, asound.conf и аудиотесты
-│   │   ├── ha.ts              # HA REST/MCP client, каталог Live Context и tools/list
-│   │   ├── mcp-proxy.ts       # MCP-proxy SDK, словарь имён и обратная подстановка синонимов
+│   │   ├── ha.ts              # HA REST/MCP client, каталог Live Context и проверка состояний
+│   │   ├── mcp-proxy.ts       # MCP-proxy SDK, синонимы и подтверждение команд фактическим состоянием
 │   │   ├── standalone-mcp.ts  # локальный MCP-контекст для текстовой проверки без HA
 │   │   ├── logs.ts            # ring buffer, ротация, redaction и подписчики
 │   │   ├── static.ts          # безопасная раздача внешних web-ассетов
