@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Fuse from "fuse.js";
 import { Button } from "primereact/button";
 import { ConfirmDialog } from "primereact/confirmdialog";
 import { Dropdown } from "primereact/dropdown";
@@ -46,11 +47,16 @@ export default function Logs({ notify }: LogsProps) {
     }
   }
 
-  const visible = entries.filter((entry) => {
-    if (level !== "all" && entry.level !== level) return false;
-    const query = filter.trim().toLocaleLowerCase("ru");
-    return !query || `${entry.source} ${entry.message}`.toLocaleLowerCase("ru").includes(query);
-  });
+  const levelEntries = useMemo(() => entries.filter((entry) => level === "all" || entry.level === level), [entries, level]);
+  const logSearch = useMemo(() => new Fuse(levelEntries, {
+    keys: [{ name: "message", weight: 2 }, { name: "source", weight: 1 }],
+    threshold: 0.35,
+    ignoreLocation: true,
+    ignoreFieldNorm: true,
+  }), [levelEntries]);
+  const visible = useMemo(() => filter.trim()
+    ? logSearch.search(filter.trim()).map((result) => result.item)
+    : levelEntries, [filter, levelEntries, logSearch]);
 
   return (
     <section className="logs-page">

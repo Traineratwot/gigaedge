@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Fuse from "fuse.js";
 import { Button } from "primereact/button";
 import { InputSwitch } from "primereact/inputswitch";
 import { InputText } from "primereact/inputtext";
@@ -188,9 +189,29 @@ export default function CatalogView({ config, notify }: CatalogProps) {
     }
   }
 
-  const normalizedFilter = filter.toLocaleLowerCase("ru-RU").trim();
-  const devices = catalog?.devices.filter((device) => !normalizedFilter || [device.name, device.id, device.area, device.domain, draft("device", device.name).name, draft("device", device.name).aliases]
-    .some((value) => value.toLocaleLowerCase("ru-RU").includes(normalizedFilter))) ?? [];
+  const deviceSearch = useMemo(() => {
+    const items = catalog?.devices.map((device) => {
+      const alias = draft("device", device.name);
+      return { device, name: device.name, id: device.id, area: device.area, domain: device.domain, assistantName: alias.name, aliases: alias.aliases };
+    }) ?? [];
+    return new Fuse(items, {
+      keys: [
+        { name: "name", weight: 3 },
+        { name: "assistantName", weight: 3 },
+        { name: "aliases", weight: 2 },
+        { name: "id", weight: 1.5 },
+        { name: "area", weight: 1 },
+        { name: "domain", weight: 0.5 },
+      ],
+      threshold: 0.35,
+      ignoreLocation: true,
+    });
+  }, [catalog, drafts]);
+  const devices = useMemo(() => {
+    if (!catalog) return [];
+    if (!filter.trim()) return catalog.devices;
+    return deviceSearch.search(filter.trim()).map((result) => result.item.device);
+  }, [catalog, deviceSearch, filter]);
 
   return <div className="page-stack catalog-page">
     <section className="settings-intro">
