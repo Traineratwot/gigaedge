@@ -1,15 +1,81 @@
 # GigaEdge Web
 
-Локальный голосовой помощник [GigaEdge SDK](https://github.com/salute-developers/giga-edge-sdk) для Home Assistant с веб-настройкой ALSA, каталогом устройств и MCP-действий, словарём синонимов, журналами и мониторингом. Модели уже включены в Docker-образ: после его загрузки внешние сетевые запросы выполняются только к выбранному Home Assistant.
+Локальный голосовой помощник для **Home Assistant** на базе [GigaEdge SDK](https://github.com/salute-developers/giga-edge-sdk) с русскоязычным веб-интерфейсом. Распознавание речи, LLM и синтез голоса выполняются на вашем устройстве, а управление умным домом проходит через защищённый MCP-proxy.
 
-## Подготовка Home Assistant
+Проект объединяет SDK, модели, HTTP API и панель управления в один Docker-образ для Linux `amd64` и `arm64`.
 
-1. Обновите Home Assistant до версии 2026.9 или новее.
-2. Добавьте интеграцию **Model Context Protocol Server**.
-3. В настройках голосовых помощников откройте Assist нужные устройства (**Expose**). Они попадут в каталог GigaEdge, но останутся скрыты от LLM до отдельного разрешения в веб-интерфейсе. Используйте различимые русские названия устройств и зон.
-4. Создайте долгоживущий токен: профиль → Безопасность → Долгоживущие токены.
+## Возможности
 
-## Запуск Docker
+- **Локальный голосовой контур** — активация фразой «Гига Ёж», распознавание команды, выполнение действия и голосовой ответ без облачного inference.
+- **Управление Home Assistant через MCP** — устройства, комнаты, состояния и действия доступны в одном каталоге.
+- **Доступ deny-by-default** — новые устройства скрыты от модели до явного разрешения; скрытые цели блокируются и при прямых MCP-вызовах.
+- **Русские имена и синонимы** — локальные названия устройств, комнат и действий не меняют объекты в Home Assistant.
+- **Проверка результата** — после включения или выключения света и выключателей фактическое состояние подтверждается через HA REST API.
+- **ALSA и PipeWire** — обнаружение микрофонов и динамиков, тест записи и воспроизведения, поддержка общего аудиотракта рабочего стола.
+- **Диагностика** — текстовые команды без микрофона, состояние процесса, RSS/CPU, журнал через SSE, фильтрация, скачивание и очистка логов.
+- **Автономная проверка LLM** — текстовый запрос можно выполнить вообще без Home Assistant через встроенный MCP-контекст с виртуальным датчиком.
+- **Воспроизводимая сборка** — закреплённые версии SDK и моделей, standalone-executable на Bun и multi-arch Docker Buildx.
+
+## Интерфейс
+
+### Обзор и состояние ассистента
+
+![Обзор GigaEdge: состояние Home Assistant, модели и текстовая диагностика](docs/screenshots/overview.png)
+
+### Каталог Home Assistant и разрешения LLM
+
+![Каталог GigaEdge: устройства, комнаты, MCP-действия и доступ LLM](docs/screenshots/catalog.png)
+
+## Требования
+
+- Linux на `amd64` или `arm64`.
+- Docker с Docker Compose.
+- Аудиоустройства ALSA, доступные как `/dev/snd`, либо PipeWire на рабочем ПК.
+- Home Assistant **2026.9 или новее** для управления умным домом.
+- Bun **1.5+** только для разработки и сборки вне Docker.
+
+Модели входят в Docker-образ. После загрузки образа внешние запросы нужны только к выбранному серверу Home Assistant.
+
+## Быстрый запуск
+
+### 1. Подготовьте Home Assistant
+
+1. Добавьте интеграцию **Model Context Protocol Server**.
+2. В настройках голосовых помощников откройте Assist нужные устройства через **Expose**. Используйте различимые русские названия устройств и зон.
+3. Создайте долгоживущий токен: **Профиль → Безопасность → Долгоживущие токены**.
+
+Устройства с Expose появятся в каталоге GigaEdge, но останутся скрыты от LLM до отдельного разрешения.
+
+### 2. Запустите контейнер
+
+```bash
+git clone https://github.com/Traineratwot/gigaedge.git
+cd gigaedge
+docker compose up --build -d
+```
+
+Откройте [http://localhost:8080](http://localhost:8080). При запуске на другом устройстве используйте `http://<адрес-устройства>:8080`.
+
+Для Basic-аутентификации задайте пароль перед запуском:
+
+```bash
+export GIGAEDGE_WEB_PASSWORD='ваш-пароль'
+docker compose up --build -d
+```
+
+Логин — `admin`. Порт и имя контейнера можно изменить переменными `WEB_PORT` и `CONTAINER_NAME`, имя образа — `IMAGE`, параллелизм сборки — `BUILD_JOBS`.
+
+### 3. Настройте помощника
+
+1. На вкладке **Настройки** укажите адрес Home Assistant и долгоживущий токен.
+2. Проверьте REST API и MCP-подключение.
+3. Выберите микрофон, динамик и комнату ассистента, затем сохраните настройки.
+4. На вкладке **Дом и MCP** разрешите модели нужные устройства или комнаты и при необходимости задайте синонимы.
+5. На вкладке **Обзор** запустите ассистента.
+
+Настройки и ротируемые журналы сохраняются в volume `gigaedge-data`. Конфигурация в `/data/config.json` создаётся с правами `0600`.
+
+### Альтернатива: docker run
 
 ```bash
 docker build -t gigaedge:latest .
@@ -20,26 +86,32 @@ docker run -d \
   -v gigaedge-data:/data \
   --device /dev/snd \
   --group-add audio \
+  -e GIGAEDGE_WEB_PASSWORD='ваш-пароль' \
   gigaedge:latest
 ```
 
-Откройте `http://<адрес-устройства>:8080`, введите адрес HA и токен, проверьте MCP-подключение, выберите микрофон и динамик, сохраните настройки. На вкладке **Дом и MCP** разрешите модели нужные устройства или комнаты и запустите ассистента.
-
-Для проверки только модели адрес и токен HA не нужны: оставьте токен пустым и выполните текстовую команду на вкладке **Обзор**. SDK использует встроенный автономный MCP-контекст с виртуальным датчиком; реальные устройства не запрашиваются и не изменяются.
-
-Для защиты веб-интерфейса Basic-логином `admin` добавьте `-e GIGAEDGE_WEB_PASSWORD='пароль'` при запуске. Настройки и журналы сохраняются в volume `gigaedge-data`.
-
-Альтернатива с Compose (`compose.yml`):
+Если Home Assistant работает на `localhost` того же Linux-хоста, используйте `--network host` вместо проброса порта:
 
 ```bash
-docker compose -f compose.yml up --build -d
+docker run -d \
+  --name gigaedge \
+  --network host \
+  --restart unless-stopped \
+  -v gigaedge-data:/data \
+  --device /dev/snd \
+  --group-add audio \
+  gigaedge:latest
 ```
 
-Переменные Compose: `WEB_PORT` задаёт внешний порт, `BUILD_JOBS` — параллелизм сборки, `IMAGE` — имя образа, `CONTAINER_NAME` — имя контейнера, `GIGAEDGE_WEB_PASSWORD` — необязательный пароль Basic auth.
+## Проверка модели без Home Assistant
 
-### Звук через PipeWire на рабочем ПК
+Адрес и токен HA для текстовой проверки не нужны. Оставьте токен пустым и отправьте команду на вкладке **Обзор**.
 
-Если PipeWire занимает выбранное `hw:N,M`, прямой ALSA-тест возвращает `Device or resource busy`. Соберите образ с уже включённым плагином `pipewire-alsa` и подключите сокет рабочего стола через дополнительный Compose-файл:
+SDK использует встроенный автономный MCP-контекст с виртуальным датчиком только для чтения. Реальные устройства в этом режиме не запрашиваются и не изменяются.
+
+## Звук через PipeWire
+
+Если PipeWire уже занимает выбранное `hw:N,M`, прямой ALSA-тест может вернуть `Device or resource busy`. Подключите сокет рабочего стола через дополнительный Compose-файл:
 
 ```bash
 PIPEWIRE_SOCKET="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pipewire-0" \
@@ -48,57 +120,34 @@ PIPEWIRE_SOCKET="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pipewire-0" \
 
 В настройках микрофона и динамика выберите **Системный звук · PipeWire**. Будут использованы устройства по умолчанию операционной системы, без исключительного захвата `hw:N,M`.
 
-Для ручного `docker run` добавьте к основной команде:
+Для ручного `docker run` добавьте:
 
 ```bash
 -e XDG_RUNTIME_DIR=/run/host-user \
 -v "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pipewire-0:/run/host-user/pipewire-0:ro"
 ```
 
-Если HA работает на `localhost` самого Linux-хоста, используйте host network вместо проброса порта:
+Остановите ассистента перед аудиотестом: один микрофон не может использоваться двумя процессами одновременно.
 
-```bash
-docker run -d --name gigaedge --network host --restart unless-stopped \
-  -v gigaedge-data:/data --device /dev/snd --group-add audio gigaedge:latest
-```
+## Каталог устройств и MCP
 
-В контейнере:
+Вкладка **Дом и MCP** объединяет `tools/list`, `homeassistant__GetLiveContext` и `/api/states`. Для объектов, открытых через Expose, отображаются:
 
-- `/opt/gigaedge/gigaedge-web` — единственный standalone web/API executable;
-- `/opt/gigaedge/public` — HTML, JS, CSS, шрифты и остальные внешние assets;
-- `/opt/gigaedge/offline_assistant_demo` — штатный SDK-бинарник;
-- `/opt/gigaedge/model` — закреплённые модели;
-- `/data` — конфигурация с правами `0600`, ALSA config и ротируемые журналы.
+- исходное и локальное имя, entity ID, домен и комната;
+- актуальное состояние и атрибуты;
+- подходящие MCP-действия, описания и JSON-схемы аргументов;
+- разрешение доступа для LLM и до 12 синонимов;
+- исходный Live Context.
 
-Bun, Node.js, исходники и `node_modules` в runtime-образ не входят.
+Доступ работает по принципу **deny-by-default**. Комнатный переключатель разрешает или скрывает все текущие устройства комнаты; вновь появившиеся устройства остаются скрыты. MCP-proxy удаляет скрытые объекты из Live Context и локального словаря, отклоняет прямые вызовы скрытых целей и широкие `HassTurnOn`/`HassTurnOff` без явной цели.
 
-## Архитектуры и multi-arch
+Локальные имена подставляются в контекст модели, аргументы `name` и `area` переводятся обратно в имена Home Assistant, а ответы действий локализуются для SDK. Изменения применяются к следующим MCP-запросам без перезапуска ассистента.
 
-Поддерживаются обе официальные Linux-цели GigaEdge SDK: `linux/amd64` и `linux/arm64`. AOT `bun compile` выполняется внутри Docker target каждой архитектуры.
-
-Локальный native-образ:
-
-```bash
-bun run multiarch
-```
-
-Multi-arch OCI-архив без registry:
-
-```bash
-PLATFORMS=linux/amd64,linux/arm64 OCI=dist/gigaedge.oci bun run multiarch
-```
-
-Публикация manifest в ваш registry:
-
-```bash
-IMAGE=registry.example.com/gigaedge:latest PLATFORMS=linux/amd64,linux/arm64 PUSH=1 bun run multiarch
-```
-
-Также доступен `docker buildx bake --push` с переменной `IMAGE`. Для чужой архитектуры Buildx должен иметь QEMU/binfmt или native builder.
+После `HassTurnOn`/`HassTurnOff` для выключателей и светильников proxy до 5 секунд проверяет фактическое состояние затронутых entity ID через HA REST API. SDK получает `action_done` только после подтверждения нужного состояния.
 
 ## Разработка
 
-Требуется Bun 1.5+.
+### Локально
 
 ```bash
 bun install
@@ -107,56 +156,87 @@ bun run build
 GIGAEDGE_PORT=8080 ./dist/gigaedge-web
 ```
 
-Для локального запуска вне Docker задайте `GIGAEDGE_DEMO_BIN` и `GIGAEDGE_MODEL_DIR`, если они не лежат рядом с `dist/gigaedge-web`. Переменная `GIGAEDGE_PUBLIC_DIR` переопределяет каталог статики, `GIGAEDGE_DATA_DIR` — каталог данных.
+Для запуска вне Docker задайте `GIGAEDGE_DEMO_BIN` и `GIGAEDGE_MODEL_DIR`, если SDK и модели не лежат рядом с `dist/gigaedge-web`. `GIGAEDGE_PUBLIC_DIR` переопределяет каталог статики, `GIGAEDGE_DATA_DIR` — каталог данных.
 
-Во время разработки интерфейса:
+Для отдельного запуска API и Vite HMR:
 
 ```bash
 bun run dev
 bun run dev:web
 ```
 
-Vite открывает порт 5173 и проксирует `/api` на 8080.
+Vite открывает порт `5173` и проксирует `/api` на `8080`.
 
-### Локальная разработка в Docker
+### Development Compose
 
 ```bash
-docker compose -f compose.dev.yml up --build
+docker compose -f compose.dev.yml up --build -d
 ```
 
-Откройте `http://localhost:5173`. Сервис `gigaedge` использует готовый образ с backend, SDK, моделями и `/dev/snd`; его данные лежат в volume `gigaedge-dev-data`. Сервис `web` запускает Vite с HMR и монтирует с хоста только frontend-исходники, общие типы, статические assets и конфигурацию Vite/Bun. Изменения `src/web` попадают в контейнер без пересборки образа.
+Интерфейс доступен на [http://localhost:5173](http://localhost:5173), healthcheck API — на `http://localhost:5173/api/health`. Backend, SDK и модели остаются в контейнере; Vite монтирует frontend-исходники и поддерживает HMR.
 
-После изменений `src/server` или общих API-контрактов `src/shared` выполните `docker compose -f compose.dev.yml up -d --build`. HMR обновляет frontend независимо от backend: без пересборки новый интерфейс может обратиться к отсутствующему в старом образе endpoint и получить `API endpoint не найден`.
+После изменений `src/server` или `src/shared` повторите запуск с `--build`. Для только frontend-изменений пересборка SDK-образа не нужна.
 
-`VITE_API_PROXY=http://gigaedge:8080` направляет API-запросы во внутреннюю сеть Compose. Порт UI меняется через `DEV_WEB_PORT`, порт API — через `API_PORT`. Frontend `node_modules` кэшируются в отдельном volume и не попадают на хост. Для остановки и удаления dev-контейнеров выполните `docker compose -f compose.dev.yml down`.
-
-Для аудиотеста через PipeWire на рабочем ПК добавьте desktop override:
+Для PipeWire на рабочем ПК добавьте desktop override:
 
 ```bash
 PIPEWIRE_SOCKET="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pipewire-0" \
   docker compose -f compose.dev.yml -f compose.desktop.yml up -d
 ```
 
-Без этого override выбор устройства `pipewire` приводит к `arecord: audio open error: Host is down`, потому что сокет рабочего стола не проброшен в backend-контейнер.
+Остановка окружения:
 
-## Каталог устройств и синонимы
+```bash
+docker compose -f compose.dev.yml -f compose.desktop.yml down
+```
 
-Вкладка **Дом и MCP** запрашивает `tools/list`, `homeassistant__GetLiveContext` и `/api/states`. Каталог показывает все объекты, открытые через **Expose** в HA: исходное имя, entity ID, домен, комнату, состояние, атрибуты и подходящие MCP-действия. Для инструментов доступны описание и JSON-схема аргументов; исходный Live Context можно раскрыть целиком.
+## Multi-arch сборка
 
-Доступ LLM работает по принципу deny-by-default: после добавления устройства в HA и при обновлении GigaEdge все объекты скрыты. Переключатели устройств и комнат сохраняют allow-list в `/data/config.json` и применяются сразу. Комнатный переключатель разрешает или скрывает все текущие устройства комнаты; вновь появившиеся устройства остаются скрыты. MCP-proxy оставляет в Live Context и локальном словаре только разрешённые объекты и отклоняет прямые вызовы скрытых устройств и комнат, а также широкие `HassTurnOn`/`HassTurnOff` без явной цели.
+Поддерживаются официальные Linux-цели GigaEdge SDK: `linux/amd64` и `linux/arm64`. AOT-компиляция `bun compile` выполняется внутри Docker target каждой архитектуры.
 
-Устройствам, комнатам и действиям можно задать локальное имя для ассистента и до 12 синонимов. Словарь хранится в `/data/config.json` и не переименовывает объекты в Home Assistant. SDK подключается к HA через локальный аутентифицированный MCP-proxy: локальные имена подставляются непосредственно в Live Context, в аргументах `name`/`area` переводятся обратно в исходные имена HA, а ответы действий снова локализуются для валидации SDK. Служебные и недоступные выключатели кондиционеров, SLZB и других интеграций скрываются из контекста модели, но остаются доступными в HA. Изменения применяются к следующим MCP-запросам без перезапуска ассистента.
+Локальный native-образ:
 
-Если в тексте команды явно названо локальное устройство, MCP-proxy пропускает `HassTurnOn`/`HassTurnOff` только для него. Выбранная моделью другая цель отклоняется до обращения к HA с записью причины в журнал.
+```bash
+bun run multiarch
+```
 
-После `HassTurnOn`/`HassTurnOff` для выключателей и светильников MCP-proxy берёт затронутые entity ID из ответа HA и до 5 секунд проверяет их фактическое состояние через `/api/states`. SDK получает исходный `action_done` только после подтверждения нужного состояния. Пустой список затронутых сущностей, ошибка проверки или несовпадение состояния возвращаются как ошибка действия и записываются в журнал с аргументами вызова.
+Multi-arch OCI-архив:
+
+```bash
+PLATFORMS=linux/amd64,linux/arm64 OCI=dist/gigaedge.oci bun run multiarch
+```
+
+Публикация manifest в container registry:
+
+```bash
+IMAGE=registry.example.com/gigaedge:latest \
+PLATFORMS=linux/amd64,linux/arm64 \
+PUSH=1 bun run multiarch
+```
+
+Для сборки чужой архитектуры Buildx должен иметь QEMU/binfmt или native builder.
 
 ## Диагностика
 
-- Вкладка **Обзор** показывает состояние процесса, HA, RSS/CPU и выполняет текстовую команду через `--text --mute`. Без сохранённого токена запускается автономная проверка LLM через локальный MCP endpoint.
-- Вкладка **Настройки** проверяет HA REST API и MCP, получает устройства через `aplay`/`arecord` и тестирует звук напрямую через ALSA или общий PipeWire. Остановите ассистента перед аудиотестом.
-- Вкладка **Дом и MCP** показывает версию и протокол MCP Server, каталог HA, разрешения LLM для устройств и комнат, действия, схемы параметров, сырой контекст и позволяет сохранить локальные имена и синонимы.
-- Вкладка **Журнал** получает stdout/stderr через SSE, фильтрует, скачивает и очищает `/data/logs/assistant.log`.
-- Healthcheck: `GET /api/health`.
+- **Обзор** — запуск, остановка и перезапуск SDK, состояние HA, RSS/CPU, текстовые команды и последний диалог.
+- **Настройки** — проверка HA REST API и MCP, обнаружение и тестирование аудиоустройств.
+- **Дом и MCP** — каталог, разрешения LLM, локальные имена, синонимы, схемы параметров и сырой контекст.
+- **Журнал** — stdout/stderr через SSE, нечёткий поиск, скачивание и очистка `/data/logs/assistant.log`.
+- **Healthcheck** — `GET /api/health`.
 
-Сторонние компоненты и лицензии перечислены в `CREDITS.md`.
+## Структура проекта
+
+```text
+src/
+├── server/       # HTTP API, жизненный цикл SDK, HA, MCP-proxy, ALSA и журналы
+├── shared/       # общие контракты API
+└── web/          # React-интерфейс и компоненты панели
+public/           # статические assets
+scripts/          # multi-arch сборка
+docs/screenshots/ # изображения для документации
+Dockerfile        # SDK, модели, AOT и минимальный runtime
+compose.yml       # основной запуск
+compose.dev.yml   # разработка с Vite HMR
+```
+
+Сторонние компоненты и их лицензии перечислены в [CREDITS.md](CREDITS.md). История изменений — в [CHANGELOG.md](CHANGELOG.md).
