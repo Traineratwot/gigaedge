@@ -89,7 +89,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     GIGAEDGE_PORT=8080 \
     LC_ALL=C.UTF-8
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    alsa-utils libasound2t64 libstdc++6 libgcc-s1 ca-certificates tini \
+    alsa-utils libasound2t64 pipewire-alsa libstdc++6 libgcc-s1 ca-certificates tini \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /data /opt/gigaedge/licenses
 COPY --from=sdk-package /out/offline_assistant_demo /opt/gigaedge/offline_assistant_demo

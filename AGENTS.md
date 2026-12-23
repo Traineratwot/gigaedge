@@ -10,6 +10,7 @@ gigaedge/
 │   │   ├── config.ts          # защищённая конфигурация и current_room
 │   │   ├── audio.ts           # ALSA discovery, asound.conf и аудиотесты
 │   │   ├── ha.ts              # проверка HA REST API и MCP initialize
+│   │   ├── standalone-mcp.ts  # локальный MCP-контекст для текстовой проверки без HA
 │   │   ├── logs.ts            # ring buffer, ротация, redaction и подписчики
 │   │   ├── static.ts          # безопасная раздача внешних web-ассетов
 │   │   ├── http.ts            # JSON-валидация и Basic auth
@@ -23,6 +24,7 @@ gigaedge/
 ├── scripts/build-multiarch.ts # Buildx: native --load, OCI или registry --push
 ├── Dockerfile              # SDK + models + per-arch AOT + minimal runtime
 ├── compose.yml             # запуск с /dev/snd и persistent /data
+├── compose.desktop.yml     # проброс сокета PipeWire рабочего стола
 ├── docker-bake.hcl         # linux/amd64 и linux/arm64 manifest
 ├── CREDITS.md              # сторонние компоненты и лицензии
 ├── index.html            # HTML entrypoint Vite

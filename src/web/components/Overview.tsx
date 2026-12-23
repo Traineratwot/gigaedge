@@ -79,11 +79,11 @@ export default function Overview({ status, config, onStatus, notify }: OverviewP
         </div>
       </section>
 
-      {!config.configured && <Message severity="info" text="Откройте «Настройки», подключите Home Assistant и выберите аудиоустройства." />}
+      {!config.configured && <Message severity="info" text="Текстовая проверка модели доступна сразу. Для голосового ассистента выберите аудиоустройства и подключите Home Assistant в настройках." />}
       {status.lastError && <Message severity="error" text={status.lastError} />}
 
       <section className="metric-grid" aria-label="Метрики процесса">
-        <div className="metric"><span>Home Assistant</span><strong>{status.haConnected ? "Подключён" : "Нет соединения"}</strong><small>MCP /api/mcp/assist</small></div>
+        <div className="metric"><span>Home Assistant</span><strong>{status.haConnected ? "Подключён" : config.hasToken ? "Нет соединения" : "Не настроен"}</strong><small>MCP /api/mcp/assist</small></div>
         <div className="metric"><span>Модель</span><strong>{status.modelLoaded ? "Загружена" : "Неактивна"}</strong><small>GigaEdge LLM · CPU</small></div>
         <div className="metric"><span>Память RSS</span><strong>{formatMemory(status.memoryRssBytes)}</strong><small>PID {status.pid ?? "—"}</small></div>
         <div className="metric"><span>Процессор</span><strong>{active ? `${status.cpuPercent.toFixed(1)}%` : "—"}</strong><small>Время работы {formatUptime(status.uptimeSeconds)}</small></div>
@@ -92,7 +92,9 @@ export default function Overview({ status, config, onStatus, notify }: OverviewP
       <div className="content-grid">
         <section className="surface-panel">
           <div className="panel-heading"><div><span className="section-label">Диагностика</span><h2>Текстовая команда</h2></div><i className="pi pi-comments" aria-hidden="true" /></div>
-          <p className="muted">Проверяет цепочку LLM → MCP → Home Assistant без микрофона. Голосовой процесс должен быть остановлен.</p>
+          <p className="muted">{config.hasToken
+            ? "Проверяет цепочку LLM → MCP → Home Assistant без микрофона. Голосовой процесс должен быть остановлен."
+            : "Проверяет локальную LLM без микрофона и Home Assistant. Умный дом в автономном режиме не управляется."}</p>
           <form className="command-form" onSubmit={(event) => void sendText(event)}>
             <InputText value={command} onChange={(event) => setCommand(event.target.value)} placeholder="включи свет в гостиной" aria-label="Текстовая команда" disabled={active || busy !== null} />
             <Button type="submit" label="Выполнить" icon="pi pi-send" loading={busy === "text"} disabled={active || !command.trim() || busy !== null} />

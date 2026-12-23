@@ -1,6 +1,27 @@
 import { readBody } from "./http";
 
-const contextUri = "gigaedge://standalone/context";
+const contextUri = "homeassistant://assist/context-snapshot";
+const context = `Live Context: An overview of the areas and the devices in this smart home:
+- names: Виртуальный датчик
+  domain: sensor
+  state: '20'
+  areas: Тестовая комната
+  attributes:
+    device_class: temperature
+    unit_of_measurement: °C
+`;
+const tools = [{
+  name: "homeassistant__GetLiveContext",
+  description: "Current state of the virtual devices",
+  inputSchema: {
+    type: "object",
+    properties: {
+      name: { type: "string" },
+      area: { type: "string" },
+      domain: { type: "array", items: { type: "string" } },
+    },
+  },
+}];
 
 export async function handleStandaloneMcp(request: Request): Promise<Response> {
   const message = await readBody(request);
@@ -25,7 +46,7 @@ export async function handleStandaloneMcp(request: Request): Promise<Response> {
       result = {};
       break;
     case "tools/list":
-      result = { tools: [] };
+      result = { tools };
       break;
     case "resources/list":
       result = { resources: [{ uri: contextUri, name: "Автономный контекст", mimeType: "text/plain" }] };
@@ -38,16 +59,21 @@ export async function handleStandaloneMcp(request: Request): Promise<Response> {
         contents: [{
           uri: contextUri,
           mimeType: "text/plain",
-          text: "Home Assistant не подключён. Доступных устройств и сценариев нет.",
+          text: context,
         }],
       };
       break;
-    case "tools/call":
+    case "tools/call": {
+      const reading = params.name === "homeassistant__GetLiveContext";
       result = {
-        content: [{ type: "text", text: "Home Assistant не подключён, команда не выполнена" }],
-        isError: true,
+        content: [{
+          type: "text",
+          text: reading ? JSON.stringify({ result: context }) : "Home Assistant не подключён, команда не выполнена",
+        }],
+        isError: !reading,
       };
       break;
+    }
     default:
       return Response.json({
         jsonrpc: "2.0",

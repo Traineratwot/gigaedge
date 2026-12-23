@@ -115,7 +115,7 @@ export default function Settings({ config, onSaved, notify }: SettingsProps) {
   return (
     <form className="page-stack settings-page" onSubmit={(event) => void save(event)}>
       <section className="settings-intro">
-        <div><span className="section-label">Первичная настройка</span><h1>Подключение и звук</h1><p>Проверьте доступы, выберите устройства, сохраните конфигурацию — после этого ассистент готов к запуску.</p></div>
+        <div><span className="section-label">Первичная настройка</span><h1>Подключение и звук</h1><p>Выберите устройства и сохраните конфигурацию. Home Assistant нужен для голосового запуска и управления домом; текстовая проверка модели работает без него.</p></div>
         <Button type="submit" label="Сохранить настройки" icon="pi pi-check" loading={busy === "save"} disabled={busy !== null} />
       </section>
 
@@ -137,7 +137,7 @@ export default function Settings({ config, onSaved, notify }: SettingsProps) {
         <div className="form-grid audio-grid">
           <label className="field"><span>Микрофон</span><Dropdown value={form.captureDevice} options={captureOptions} onChange={(event) => update("captureDevice", String(event.value))} placeholder="Выберите вход" filter emptyMessage="Устройства не найдены" /><small>Проверка запишет 3 секунды и проиграет их на динамик.</small></label>
           <div className="audio-test"><Button type="button" label="Проверить микрофон" icon="pi pi-microphone" severity="secondary" outlined onClick={() => void testAudio("capture")} loading={busy === "capture"} disabled={!form.captureDevice || !form.playbackDevice || busy !== null} /></div>
-          <label className="field"><span>Динамик</span><Dropdown value={form.playbackDevice} options={playbackOptions} onChange={(event) => update("playbackDevice", String(event.value))} placeholder="Выберите выход" filter emptyMessage="Устройства не найдены" /><small>ALSA-адрес сохраняется как hw:карта,устройство.</small></label>
+          <label className="field"><span>Динамик</span><Dropdown value={form.playbackDevice} options={playbackOptions} onChange={(event) => update("playbackDevice", String(event.value))} placeholder="Выберите выход" filter emptyMessage="Устройства не найдены" /><small>На ПК с PipeWire выберите «Системный звук». Прямой ALSA-адрес имеет вид hw:карта,устройство.</small></label>
           <div className="audio-test"><Button type="button" label="Проверить динамик" icon="pi pi-volume-up" severity="secondary" outlined onClick={() => void testAudio("playback")} loading={busy === "playback"} disabled={!form.playbackDevice || busy !== null} /></div>
         </div>
         <p className="form-note">Остановите ассистента перед аудиотестами: микрофон не может использоваться двумя процессами одновременно.</p>

@@ -16,9 +16,12 @@
 - Добавлены multi-stage Dockerfile, Compose и Buildx/Bake сборка для `linux/amd64` и `linux/arm64`.
 - Web/API упакованы через per-arch `bun compile --trim`; внешние assets находятся рядом в `public`, runtime не содержит Bun.
 - SDK и модели закреплены по SHA; необходимые модели включены в образ, добавлены healthcheck и persistent volume.
+- Добавлена текстовая проверка модели без Home Assistant через локальный MCP-контекст с виртуальным датчиком только для чтения.
+- Добавлены общий аудиотракт PipeWire, пакет `pipewire-alsa` и `compose.desktop.yml` для запуска на рабочем ПК без конфликта за `hw:N,M`.
 
 ### Изменено
 
 - Runtime очищен от Hugging Face-кэша, curl и неиспользуемых явных зависимостей; SDK-бинарник дополнительно strip-нут.
 - Healthcheck выполняется самим standalone-бинарником с флагом `--healthcheck`.
 - Compose-файл переименован в `compose.yml`; добавлены настройки `WEB_PORT`, `BUILD_JOBS`, `IMAGE` и `CONTAINER_NAME`.
+- Ошибка занятого ALSA-устройства дополнена подсказкой выбрать PipeWire; интерфейс явно обозначает автономный режим без управления домом.
