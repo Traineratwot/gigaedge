@@ -3,8 +3,18 @@
 ```text
 gigaedge/
 ├── src/
-│   ├── server/index.ts   # вход API/web-сервера и точка bun compile
-│   └── web/              # React + PrimeReact интерфейс
+│   ├── shared/types.ts        # общие контракты API
+│   ├── server/
+│   │   ├── index.ts           # HTTP API, SSE, статика и entrypoint bun compile
+│   │   ├── assistant.ts       # жизненный цикл SDK, stdout/stderr и метрики /proc
+│   │   ├── config.ts          # защищённая конфигурация и current_room
+│   │   ├── audio.ts           # ALSA discovery, asound.conf и аудиотесты
+│   │   ├── ha.ts              # проверка HA REST API и MCP initialize
+│   │   ├── logs.ts            # ring buffer, ротация, redaction и подписчики
+│   │   ├── static.ts          # безопасная раздача внешних web-ассетов
+│   │   ├── http.ts            # JSON-валидация и Basic auth
+│   │   └── process.ts         # запуск коротких процессов с timeout
+│   └── web/                   # React + PrimeReact интерфейс
 ├── index.html            # HTML entrypoint Vite
 ├── package.json          # зависимости и команды Bun
 ├── tsconfig.json         # строгий TypeScript
