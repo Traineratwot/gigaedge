@@ -49,4 +49,20 @@ gigaedge/
 - `PLATFORMS=linux/amd64,linux/arm64 OCI=dist/gigaedge.oci bun run multiarch` — multi-arch OCI.
 - `IMAGE=<registry/image:tag> PUSH=1 bun run multiarch` — собрать и опубликовать manifest.
 
+## Проверка работы
+
+Для проверки работы проекта используй development Compose:
+
+```bash
+docker compose -f compose.dev.yml up -d
+```
+
+Проверь UI на `http://localhost:5173` и API через `http://localhost:5173/api/health`. Frontend открывается через Vite HMR и использует примонтированные исходники; backend, SDK и модели остаются в контейнере. При изменениях только web-части не пересобирай SDK-образ.
+
+После проверки останови окружение:
+
+```bash
+docker compose -f compose.dev.yml down
+```
+
 Документация обновляется вместе с изменением структуры или команд.
