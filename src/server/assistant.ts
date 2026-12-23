@@ -205,9 +205,10 @@ export class AssistantManager {
     const line = rawLine.trimEnd();
     if (!line.trim()) return;
     const standaloneReady = this.standalone.has(child) && line.includes("model loaded, Home Assistant connected");
+    const diagnosticLine = line.replace(/\berror\s*=\s*(?:''|"")(?=\s|$)/gi, "");
     let level: LogLevel = "info";
-    if (/error|failed|exception|did not answer|no answer|no Home Assistant token/i.test(line)) level = "error";
-    else if (/warn/i.test(line)) level = "warn";
+    if (/error|failed|exception|did not answer|no answer|no Home Assistant token/i.test(diagnosticLine)) level = "error";
+    else if (/warn/i.test(diagnosticLine)) level = "warn";
     this.options.logs.add(level, source, standaloneReady ? "offline_assistant_demo: model loaded, standalone mode" : line);
 
     const request = line.match(/>> request:\s*(.*)/);
