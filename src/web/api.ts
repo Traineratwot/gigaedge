@@ -4,6 +4,7 @@ import type {
   AudioDevicesResponse,
   AudioKind,
   ConfigUpdate,
+  HaAccess,
   HaTestResult,
   LogEntry,
   McpCatalog,
@@ -32,6 +33,7 @@ export const api = {
   saveConfig: (update: ConfigUpdate) => request<PublicAppConfig>("/api/config", json("PUT", update)),
   testHa: (haUrl: string, token: string) => request<HaTestResult>("/api/ha/test", json("POST", { haUrl, token })),
   catalog: () => request<McpCatalog>("/api/ha/catalog"),
+  saveAccess: (access: HaAccess) => request<{ ok: boolean; access: HaAccess }>("/api/ha/access", json("PUT", { access })),
   saveAliases: (aliases: AssistantAlias[]) => request<{ ok: boolean; aliases: AssistantAlias[] }>("/api/ha/aliases", json("PUT", { aliases })),
   audioDevices: () => request<AudioDevicesResponse>("/api/audio/devices"),
   testAudio: (kind: AudioKind, device: string, playbackDevice: string) =>

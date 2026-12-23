@@ -90,6 +90,7 @@ async function handleApi(request: Request, pathname: string): Promise<Response> 
       saved.haUrl,
       saved.token,
       saved.aliases,
+      saved.haAccess,
       (level, message) => logs.add(level, "mcp", message),
       () => assistant.currentCommand,
     );
@@ -135,7 +136,13 @@ async function handleApi(request: Request, pathname: string): Promise<Response> 
 
   if (pathname === "/api/ha/catalog" && method === "GET") {
     const saved = config.get();
-    return Response.json(await fetchMcpCatalog(saved.haUrl, saved.token, saved.aliases));
+    return Response.json(await fetchMcpCatalog(saved.haUrl, saved.token, saved.aliases, saved.haAccess));
+  }
+  if (pathname === "/api/ha/access" && method === "PUT") {
+    const body = await readBody(request);
+    const access = await config.updateHaAccess(body.access);
+    logs.add("info", "server", `Доступ LLM сохранён: устройств ${access.devices.length}, комнат ${access.areas.length}`);
+    return Response.json({ ok: true, access });
   }
   if (pathname === "/api/ha/aliases" && method === "PUT") {
     const body = await readBody(request);

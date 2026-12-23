@@ -1,5 +1,5 @@
 import { parse, stringify } from "yaml";
-import type { AssistantAlias, AssistantAliasKind, LogLevel } from "../shared/types";
+import type { AssistantAlias, AssistantAliasKind, HaAccess, LogLevel } from "../shared/types";
 import { haMcpUrl } from "./config";
 import { verifyPowerStates } from "./ha";
 import { readBody } from "./http";
@@ -14,9 +14,14 @@ function normalized(value: string): string {
   return value.toLocaleLowerCase("ru-RU").replace(/ё/g, "е").replace(/[\s-]+/g, " ").trim();
 }
 
-function vocabulary(aliases: AssistantAlias[]): string {
+function vocabulary(aliases: AssistantAlias[], access?: HaAccess): string {
   const labels: Record<AssistantAliasKind, string> = { device: "Устройство", room: "Комната", action: "Действие" };
-  const lines = aliases.filter((alias) => alias.name !== alias.target || alias.aliases.length > 0).map((alias) => {
+  const visibleAliases = access ? aliases.filter((alias) => {
+    if (alias.kind === "action") return true;
+    if (alias.kind === "device") return access.devices.includes(alias.target);
+    return access.areas.includes(alias.target);
+  }) : aliases;
+  const lines = visibleAliases.filter((alias) => alias.name !== alias.target || alias.aliases.length > 0).map((alias) => {
     const synonyms = alias.aliases.length > 0 ? `; синонимы: ${alias.aliases.join(", ")}` : "";
     return `- ${labels[alias.kind]} "${alias.target}": имя для ассистента "${alias.name}"${synonyms}`;
   });
@@ -34,17 +39,24 @@ function hiddenContextDevice(value: unknown): boolean {
   return /(?:do not disturb|auto off|led indicator|flip indicator light|led disabled night|power outage memory|permit join)$/.test(name);
 }
 
-function renameContext(text: string, aliases: AssistantAlias[]): string {
+function contextDeviceName(device: Record<string, unknown>): string {
+  const names = Array.isArray(device.names) ? device.names : [];
+  return typeof device.names === "string" ? device.names : typeof names[0] === "string" ? names[0] : "";
+}
+
+function renameContext(text: string, aliases: AssistantAlias[], access: HaAccess): string {
   const start = text.search(/^-\s+names\s*:/m);
   if (start < 0) return text;
   try {
     const parsed: unknown = parse(text.slice(start));
-    if (!Array.isArray(parsed)) return text;
-    const devices = parsed.filter((value) => !hiddenContextDevice(value)).map((value) => {
+    if (!Array.isArray(parsed)) return text.slice(0, start);
+    const devices = parsed.filter((value) => {
+      const device = object(value);
+      return !hiddenContextDevice(value) && access.devices.includes(contextDeviceName(device));
+    }).map((value) => {
       if (!value || typeof value !== "object" || Array.isArray(value)) return value;
       const device = { ...value as Record<string, unknown> };
-      const names = Array.isArray(device.names) ? device.names : [];
-      const target = typeof device.names === "string" ? device.names : typeof names[0] === "string" ? names[0] : "";
+      const target = contextDeviceName(device);
       const deviceAlias = aliases.find((alias) => alias.kind === "device" && alias.target === target);
       if (deviceAlias && deviceAlias.name !== target) device.names = deviceAlias.name;
       const area = typeof device.areas === "string" ? device.areas : "";
@@ -54,13 +66,13 @@ function renameContext(text: string, aliases: AssistantAlias[]): string {
     });
     return `${text.slice(0, start)}${stringify(devices)}`;
   } catch {
-    return text;
+    return text.slice(0, start);
   }
 }
 
-function appendVocabulary(text: string, aliases: AssistantAlias[]): string {
-  const suffix = vocabulary(aliases);
-  const append = (context: string): string => `${renameContext(context, aliases)}${suffix}`;
+function appendVocabulary(text: string, aliases: AssistantAlias[], access: HaAccess): string {
+  const suffix = vocabulary(aliases, access);
+  const append = (context: string): string => `${renameContext(context, aliases, access)}${suffix}`;
   try {
     const parsed: unknown = JSON.parse(text);
     const result = object(parsed).result;
@@ -98,6 +110,43 @@ function prepareRequest(message: Record<string, unknown>, aliases: AssistantAlia
       arguments: translateValue(object(params.arguments), "", aliases),
     },
   };
+}
+
+function accessTargetViolation(message: Record<string, unknown>, outgoing: Record<string, unknown>, access: HaAccess): string | null {
+  if (message.method !== "tools/call") return null;
+  const toolName = object(outgoing.params).name;
+  if (typeof toolName === "string" && toolName.endsWith("GetLiveContext")) return null;
+  const devices = new Set<string>();
+  const areas = new Set<string>();
+  let hasTarget = false;
+  const visit = (value: unknown, key: string): void => {
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item, key);
+      return;
+    }
+    if (value && typeof value === "object") {
+      for (const [childKey, child] of Object.entries(value)) visit(child, childKey);
+      return;
+    }
+    if (typeof value !== "string" || !value) return;
+    if (key === "name" || key === "names") {
+      hasTarget = true;
+      if (!access.devices.includes(value)) devices.add(value);
+    }
+    if (key === "area" || key === "areas") {
+      hasTarget = true;
+      if (!access.areas.includes(value)) areas.add(value);
+    }
+  };
+  visit(object(outgoing.params).arguments, "");
+  if (devices.size > 0 || areas.size > 0) {
+    const targets = [[...devices].map((name) => `устройство «${name}»`), [...areas].map((name) => `комната «${name}»`)].flat();
+    return `Вызов отклонён: ${targets.join(", ")} не разрешены в разделе «Дом и MCP». Действие над скрытыми объектами запрещено.`;
+  }
+  if (powerAction(message) && !hasTarget) {
+    return "Вызов отклонён: действие без явно указанного устройства или комнаты могло бы затронуть скрытые объекты.";
+  }
+  return null;
 }
 
 interface ActionTargets {
@@ -268,7 +317,7 @@ function localizeActionResult(
   return localized;
 }
 
-function transformResult(message: Record<string, unknown>, result: Record<string, unknown>, aliases: AssistantAlias[]): Record<string, unknown> {
+function transformResult(message: Record<string, unknown>, result: Record<string, unknown>, aliases: AssistantAlias[], access: HaAccess): Record<string, unknown> {
   if (message.method === "tools/list" && Array.isArray(result.tools)) {
     return {
       ...result,
@@ -277,7 +326,7 @@ function transformResult(message: Record<string, unknown>, result: Record<string
         const alias = aliases.find((item) => item.kind === "action" && item.target === tool.name);
         if (!alias) return value;
         const description = typeof tool.description === "string" ? tool.description : "";
-        return { ...tool, description: `${description}${vocabulary([alias])}` };
+        return { ...tool, description: `${description}${vocabulary([alias], access)}` };
       }),
     };
   }
@@ -286,7 +335,7 @@ function transformResult(message: Record<string, unknown>, result: Record<string
       ...result,
       contents: result.contents.map((value) => {
         const content = object(value);
-        return typeof content.text === "string" ? { ...content, text: appendVocabulary(content.text, aliases) } : value;
+        return typeof content.text === "string" ? { ...content, text: appendVocabulary(content.text, aliases, access) } : value;
       }),
     };
   }
@@ -296,7 +345,7 @@ function transformResult(message: Record<string, unknown>, result: Record<string
       ...result,
       content: result.content.map((value) => {
         const content = object(value);
-        return typeof content.text === "string" ? { ...content, text: appendVocabulary(content.text, aliases) } : value;
+        return typeof content.text === "string" ? { ...content, text: appendVocabulary(content.text, aliases, access) } : value;
       }),
     };
   }
@@ -307,6 +356,7 @@ async function transformBody(
   body: string,
   message: Record<string, unknown>,
   aliases: AssistantAlias[],
+  access: HaAccess,
   baseUrl: string,
   token: string,
   log: ProxyLogger,
@@ -315,7 +365,7 @@ async function transformBody(
   const transform = async (json: string): Promise<string> => {
     const payload = JSON.parse(json) as Record<string, unknown>;
     if (payload.result && typeof payload.result === "object" && !Array.isArray(payload.result)) {
-      let result = transformResult(message, payload.result as Record<string, unknown>, aliases);
+      let result = transformResult(message, payload.result as Record<string, unknown>, aliases, access);
       result = await verifyActionResult(message, result, baseUrl, token, log);
       payload.result = result;
     }
@@ -332,6 +382,7 @@ export async function proxyMcp(
   baseUrl: string,
   token: string,
   aliases: AssistantAlias[],
+  access: HaAccess,
   log: ProxyLogger = () => {},
   getCommand: () => string = () => "",
 ): Promise<Response> {
@@ -345,6 +396,11 @@ export async function proxyMcp(
   if (mismatch) {
     log("warn", mismatch);
     return Response.json({ jsonrpc: "2.0", id: message.id ?? null, result: actionFailure({}, mismatch) });
+  }
+  const accessViolation = accessTargetViolation(message, outgoing, access);
+  if (accessViolation) {
+    log("warn", accessViolation);
+    return Response.json({ jsonrpc: "2.0", id: message.id ?? null, result: actionFailure({}, accessViolation) });
   }
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
@@ -361,7 +417,7 @@ export async function proxyMcp(
     body: JSON.stringify(outgoing),
     signal: AbortSignal.timeout(90_000),
   });
-  const body = await transformBody(await response.text(), message, aliases, baseUrl, token, log);
+  const body = await transformBody(await response.text(), message, aliases, access, baseUrl, token, log);
   const responseHeaders = new Headers();
   const contentType = response.headers.get("content-type");
   const upstreamSession = response.headers.get("mcp-session-id");

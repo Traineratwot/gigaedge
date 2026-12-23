@@ -1,6 +1,6 @@
 import { parse } from "yaml";
 import { haApiUrl, haMcpUrl } from "./config";
-import type { AssistantAlias, AssistantAliasKind, HaDevice, HaTestResult, McpCatalog, McpTool } from "../shared/types";
+import type { AssistantAlias, AssistantAliasKind, HaAccess, HaDevice, HaTestResult, McpCatalog, McpTool } from "../shared/types";
 
 interface McpPayload {
   result?: Record<string, unknown>;
@@ -149,7 +149,7 @@ function aliasFor(aliases: AssistantAlias[], kind: AssistantAliasKind, target: s
   return aliases.find((alias) => alias.kind === kind && alias.target === target);
 }
 
-export async function fetchMcpCatalog(baseUrl: string, token: string, aliases: AssistantAlias[]): Promise<McpCatalog> {
+export async function fetchMcpCatalog(baseUrl: string, token: string, aliases: AssistantAlias[], access: HaAccess): Promise<McpCatalog> {
   if (!token) throw new Error("Сначала сохраните долгоживущий токен Home Assistant");
   const initialized = await mcpRequest(baseUrl, token, "initialize", {
     protocolVersion: "2025-03-26",
@@ -194,17 +194,22 @@ export async function fetchMcpCatalog(baseUrl: string, token: string, aliases: A
       attributes: { ...object(device.attributes), ...object(state?.attributes) },
       assistantName: alias?.name ?? name,
       aliases: alias?.aliases ?? [],
+      allowed: access.devices.includes(name),
     };
   }).sort((left, right) => `${left.area}\0${left.name}`.localeCompare(`${right.area}\0${right.name}`, "ru"));
 
   const areaNames = [...new Set(devices.map((device) => device.area).filter(Boolean))].sort((left, right) => left.localeCompare(right, "ru"));
   const areas = areaNames.map((name) => {
     const alias = aliasFor(aliases, "room", name);
+    const areaDevices = devices.filter((device) => device.area === name);
+    const allowedDeviceCount = areaDevices.filter((device) => device.allowed).length;
     return {
       name,
-      deviceCount: devices.filter((device) => device.area === name).length,
+      deviceCount: areaDevices.length,
+      allowedDeviceCount,
       assistantName: alias?.name ?? name,
       aliases: alias?.aliases ?? [],
+      allowed: areaDevices.length > 0 && allowedDeviceCount === areaDevices.length,
     };
   });
   const tools: McpTool[] = (Array.isArray(toolsReply.result.tools) ? toolsReply.result.tools : []).map(object).map((tool) => {

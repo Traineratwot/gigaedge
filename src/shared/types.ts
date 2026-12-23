@@ -11,6 +11,11 @@ export interface AssistantAlias {
   aliases: string[];
 }
 
+export interface HaAccess {
+  devices: string[];
+  areas: string[];
+}
+
 export interface AppConfig {
   haUrl: string;
   token: string;
@@ -19,6 +24,7 @@ export interface AppConfig {
   captureDevice: string;
   autoStart: boolean;
   aliases: AssistantAlias[];
+  haAccess: HaAccess;
 }
 
 export interface PublicAppConfig {
@@ -102,13 +108,16 @@ export interface HaDevice {
   attributes: Record<string, unknown>;
   assistantName: string;
   aliases: string[];
+  allowed: boolean;
 }
 
 export interface HaArea {
   name: string;
   deviceCount: number;
+  allowedDeviceCount: number;
   assistantName: string;
   aliases: string[];
+  allowed: boolean;
 }
 
 export interface McpTool {

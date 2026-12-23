@@ -1,7 +1,7 @@
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseDocument } from "yaml";
-import type { AppConfig, AssistantAlias, AssistantAliasKind, ConfigUpdate, PublicAppConfig } from "../shared/types";
+import type { AppConfig, AssistantAlias, AssistantAliasKind, ConfigUpdate, HaAccess, PublicAppConfig } from "../shared/types";
 
 const defaults: AppConfig = {
   haUrl: "http://127.0.0.1:8123",
@@ -11,6 +11,7 @@ const defaults: AppConfig = {
   captureDevice: "",
   autoStart: true,
   aliases: [],
+  haAccess: { devices: [], areas: [] },
 };
 
 function normalizeAliases(value: unknown): AssistantAlias[] {
@@ -39,6 +40,24 @@ function normalizeAliases(value: unknown): AssistantAlias[] {
     result.set(`${kind}\0${target}`, { kind, target, name, aliases });
   }
   return [...result.values()];
+}
+
+function normalizeHaAccess(value: unknown): HaAccess {
+  if (value === undefined) return { devices: [], areas: [] };
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Некорректные разрешения Home Assistant");
+  const candidate = value as Record<string, unknown>;
+  const list = (input: unknown, label: string): string[] => {
+    if (input === undefined) return [];
+    if (!Array.isArray(input) || input.length > 5_000) throw new Error(`${label} должен содержать не более 5000 записей`);
+    return [...new Set(input.map((item) => {
+      if (typeof item !== "string" || !item.trim() || item.length > 200) throw new Error(`${label} содержит некорректное имя`);
+      return item.trim();
+    }))];
+  };
+  return {
+    devices: list(candidate.devices, "Список разрешённых устройств"),
+    areas: list(candidate.areas, "Список разрешённых комнат"),
+  };
 }
 
 export function normalizeHaUrl(input: string): string {
@@ -97,6 +116,7 @@ export class ConfigStore {
         captureDevice: validateAudioDevice(stored.captureDevice ?? "", "Устройство ввода"),
         autoStart: stored.autoStart ?? true,
         aliases: normalizeAliases(stored.aliases),
+        haAccess: normalizeHaAccess(stored.haAccess),
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
@@ -107,12 +127,23 @@ export class ConfigStore {
   }
 
   get(): AppConfig {
-    return { ...this.value, aliases: this.value.aliases.map((alias) => ({ ...alias, aliases: [...alias.aliases] })) };
+    return {
+      ...this.value,
+      aliases: this.value.aliases.map((alias) => ({ ...alias, aliases: [...alias.aliases] })),
+      haAccess: { devices: [...this.value.haAccess.devices], areas: [...this.value.haAccess.areas] },
+    };
   }
 
   async updateAliases(aliases: unknown): Promise<void> {
     this.value = { ...this.value, aliases: normalizeAliases(aliases) };
     await this.persist();
+  }
+
+  async updateHaAccess(access: unknown): Promise<HaAccess> {
+    const haAccess = normalizeHaAccess(access);
+    this.value = { ...this.value, haAccess };
+    await this.persist();
+    return { devices: [...haAccess.devices], areas: [...haAccess.areas] };
   }
 
   public(): PublicAppConfig {
