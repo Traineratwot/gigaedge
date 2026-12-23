@@ -1,0 +1,42 @@
+import type {
+  AssistantStatus,
+  AudioDevicesResponse,
+  AudioKind,
+  ConfigUpdate,
+  HaTestResult,
+  LogEntry,
+  PublicAppConfig,
+  TextCommandResult,
+} from "../shared/types";
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, init);
+  const payload = (await response.json().catch(() => ({}))) as T & { error?: string };
+  if (!response.ok) throw new Error(payload.error ?? `HTTP ${response.status}`);
+  return payload;
+}
+
+function json(method: string, body?: unknown): RequestInit {
+  if (body === undefined) return { method };
+  return {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
+}
+
+export const api = {
+  config: () => request<PublicAppConfig>("/api/config"),
+  saveConfig: (update: ConfigUpdate) => request<PublicAppConfig>("/api/config", json("PUT", update)),
+  testHa: (haUrl: string, token: string) => request<HaTestResult>("/api/ha/test", json("POST", { haUrl, token })),
+  audioDevices: () => request<AudioDevicesResponse>("/api/audio/devices"),
+  testAudio: (kind: AudioKind, device: string, playbackDevice: string) =>
+    request<{ ok: boolean; message: string }>("/api/audio/test", json("POST", { kind, device, playbackDevice })),
+  status: () => request<AssistantStatus>("/api/assistant/status"),
+  start: () => request<AssistantStatus>("/api/assistant/start", json("POST")),
+  stop: () => request<AssistantStatus>("/api/assistant/stop", json("POST")),
+  restart: () => request<AssistantStatus>("/api/assistant/restart", json("POST")),
+  text: (command: string) => request<TextCommandResult>("/api/assistant/text", json("POST", { command })),
+  logs: () => request<LogEntry[]>("/api/logs?limit=1000"),
+  clearLogs: () => request<{ ok: boolean }>("/api/logs", json("DELETE")),
+};

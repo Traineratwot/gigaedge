@@ -14,7 +14,12 @@ gigaedge/
 │   │   ├── static.ts          # безопасная раздача внешних web-ассетов
 │   │   ├── http.ts            # JSON-валидация и Basic auth
 │   │   └── process.ts         # запуск коротких процессов с timeout
-│   └── web/                   # React + PrimeReact интерфейс
+│   └── web/
+│       ├── App.tsx            # оболочка, навигация и загрузка состояния
+│       ├── api.ts             # типизированный API-клиент
+│       ├── styles.css         # адаптивная operational-тема
+│       └── components/        # обзор, настройки, журнал и статус
+├── public/favicon.svg      # внешний статический asset
 ├── index.html            # HTML entrypoint Vite
 ├── package.json          # зависимости и команды Bun
 ├── tsconfig.json         # строгий TypeScript
